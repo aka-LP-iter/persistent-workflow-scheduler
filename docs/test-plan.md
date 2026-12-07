@@ -1,0 +1,107 @@
+# Test plan
+
+Every row needs at least one test whose display name starts with the test ID, e.g. `@DisplayName("T-41 claim orders by priority desc then stepId asc")`.
+Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** = concurrency test (real threads), **E** = end-to-end through the API.
+
+## Slice 0: Walking skeleton
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-01 | U | ArchUnit: `domain` imports nothing outside `java.*`; `api` does not access `persistence` | rule passes |
+| T-02 | A | `GET /actuator/health` | 200, status UP |
+| T-03 | A | Malformed JSON body to any POST endpoint | 400 `MALFORMED_REQUEST`, standard error body |
+
+## Slice 1: Register workflow definition (spec §2.1, §4.1)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-10 | A | Valid definition (the spec §6 example) | 201, stored definition returned |
+| T-11 | U | `workflowName` missing; blank `"  "` | `WORKFLOW_NAME_REQUIRED` |
+| T-12 | U | `steps` missing; `[]` | `EMPTY_STEPS` (D-009) |
+| T-13 | U | `stepId` missing; blank | `STEP_ID_REQUIRED` |
+| T-14 | U | Two steps with the same `stepId` | `DUPLICATE_STEP_ID` |
+| T-15 | U | `maxAttempts` 0; -1; missing | `INVALID_MAX_ATTEMPTS` |
+| T-16 | U | `priority` missing | `PRIORITY_REQUIRED` (D-025) |
+| T-17 | U | Dependency on a step not in the definition | `UNKNOWN_DEPENDENCY` |
+| T-18 | U | Step depends on itself | `SELF_DEPENDENCY` only, not also `DEPENDENCY_CYCLE` |
+| T-19 | U | Cycles: a↔b; a→b→c→a; a cycle not reachable from any root | `DEPENDENCY_CYCLE` |
+| T-20 | U+A | Definition with three different problems | all three in `details`, 400 `INVALID_WORKFLOW_DEFINITION` |
+| T-21 | U | Step lists the same dependency twice | accepted; stored once (D-014) |
+| T-22 | U | Negative priority | accepted (D-013) |
+| T-23 | U | 1,001 steps; 1,001 dependencies on one step; 129-char id or name | `LIMIT_EXCEEDED` (D-021) |
+| T-24 | A | Register the same name twice | second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005) |
+| T-25 | C | 20 threads register the same name at once | exactly one 201, the rest 409 |
+| T-26 | U | Diamond a→b, a→c, b→d, c→d | valid (no false cycle) |
+
+## Slice 2: Start run and run summary (spec §2.2, §2.5)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-30 | A | Start a run | 201, `run-1`, `running` |
+| T-31 | A | Same workflow + same `requestId` again | 200, same `runId` (D-006) |
+| T-32 | A | Same `requestId`, different workflow | new run |
+| T-33 | A | Blank or missing `requestId` | 400 `REQUEST_ID_REQUIRED` |
+| T-34 | A | Unknown workflow | 404 `WORKFLOW_NOT_FOUND` |
+| T-35 | C | 20 threads start the same `(workflow, requestId)` at once | one run created; all return its id (NFR-3) |
+| T-36 | U+A | Summary of a new run | all steps `pending`, `attemptCount` 0, `lastWorkerId` null, sorted by `stepId` |
+| T-37 | A | Summary of unknown run | 404 `RUN_NOT_FOUND` |
+| T-38 | A | Three different starts | ids `run-1`, `run-2`, `run-3` (D-015) |
+
+## Slice 3: Claim (spec §2.3, R-1, R-3, R-5, R-6)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-40 | U | First claim on a new run | only steps with no dependencies |
+| T-41 | U | Mixed priorities and equal priorities | priority desc, then stepId asc |
+| T-42 | U | `maxCount` smaller than runnable; larger than runnable; nothing runnable while running | truncated; fewer returned; `[]` |
+| T-43 | U | Claimed step | `in_progress`, `attemptCount` 1, `lastWorkerId` set, `attemptNumber` 1 |
+| T-44 | U | Claim again while steps are `in_progress` | `in_progress` steps not returned |
+| T-45 | U | Step whose dependency is not yet `succeeded` | not returned |
+| T-46 | A | `maxCount` 0; -1; 101 | 400 `INVALID_MAX_COUNT` |
+| T-47 | A | Blank `workerId` | 400 `WORKER_ID_REQUIRED` |
+| T-48 | A | Unknown run | 404 `RUN_NOT_FOUND` |
+| T-49 | C | 50 threads claim on one run with many runnable steps | no step returned twice; total claimed = runnable count (NFR-1) |
+| T-50 | U | stepIds `a10`, `a2`, `B` at equal priority | lexicographic `String.compareTo` order: `B`, `a10`, `a2` |
+
+## Slice 4: Complete step attempt and retries (spec §2.4, R-4)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-60 | U | `success` | step `succeeded`; its dependents become runnable |
+| T-61 | U | `fail` with attempts left, then claim by another worker | step `pending`; next claim gives `attemptNumber` 2 and updates `lastWorkerId` (D-010, D-012) |
+| T-62 | U | `fail` on the last attempt | step `failed` |
+| T-63 | U | `maxAttempts` 1 and `fail` | `failed` at once |
+| T-64 | U+A | Complete a `pending` step; a `succeeded` step; the same completion twice | 409 `STEP_NOT_IN_PROGRESS` (D-019) |
+| T-65 | U+A | Wrong `workerId` | 409 `WORKER_MISMATCH` |
+| T-66 | U+A | Old `attemptNumber` after a retry was claimed (fencing) | 409 `ATTEMPT_MISMATCH` |
+| T-67 | A | `result` = `"done"` | 400 `INVALID_RESULT` |
+| T-68 | A | `attemptNumber` missing; 0 | 400 `INVALID_ATTEMPT_NUMBER` |
+| T-69 | A | Unknown `stepId` | 404 `STEP_NOT_FOUND` |
+| T-70 | A | Check order: unknown run + bad input → 404 `RUN_NOT_FOUND`; bad input + unknown step → 400; not in progress + wrong worker → `STEP_NOT_IN_PROGRESS`; wrong worker + wrong attempt → `WORKER_MISMATCH` | first failing check wins (D-017) |
+| T-71 | A | Response body | `{runId, stepId, stepStatus, attemptCount, runStatus}` (D-023) |
+| T-72 | C | Threads claiming and completing on the same run at once | invariants I-1 to I-7 hold; no lost updates |
+
+## Slice 5: Blocking and run status (R-2, R-7, state-machine §3)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-80 | U | Step fails for good | direct `pending` dependents `blocked` |
+| T-81 | U | Chain a→b→c→d, a fails | b, c, d all `blocked` in one operation (D-016) |
+| T-82 | U | Diamond, b fails, c still running | d `blocked`; c continues normally |
+| T-83 | U | Two independent branches, one fails | other branch still claimable; run stays `running` |
+| T-84 | U+A | All steps succeed | run `succeeded` |
+| T-85 | U+A | Failure and nothing left pending or in progress | run `failed` |
+| T-86 | U | Step failed but another step is `in_progress` | run `running` |
+| T-87 | A | Claim on a `succeeded` run; on a `failed` run | 200 `[]` (D-007) |
+| T-88 | U | Blocked steps | `attemptCount` 0, never claimable, never change |
+| T-89 | A | Idempotent start repeated after the run finished | 200, existing run with its final status |
+
+## Slice 6: Acceptance and hardening
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-100 | E | Spec §6 steps 1–7 exactly as written | exact outputs |
+| T-101 | E | Spec §6 continuation 8–11 | run `succeeded` |
+| T-102 | E | Spec §6 failure variant | validate-schema `failed`, persist-metadata and publish-event `blocked`, run `failed` |
+| T-103 | C | Stress: several runs, many worker threads claiming and completing at random | every attempt completed at most once; invariants hold at the end; all runs reach a terminal status |
+| T-104 | U | Randomized: random valid DAGs and random results, check invariants I-1 to I-9 after every operation | all hold |
+| T-105 | A | Body over 1 MB | 400 |
+| T-106 | U | Captured logs for one claim and one completion | one `step_transition` line each with all fields (NFR-14) |
+| T-107 | U | 1,000-step workflow: claim, complete, summary timings | p99 under 50 ms (NFR-9), lenient threshold to avoid flakiness |
+| T-108 | A | (optional) Metrics after a claim and a completion | counters increased (NFR-16) |
+
+## Slice 7: README
+No tests. Checklist in `docs/slices.md`.
