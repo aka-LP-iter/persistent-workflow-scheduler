@@ -5,6 +5,7 @@ argument-hint: <NN-name>
 
 You are running the IMPLEMENT phase for slice `$ARGUMENTS`.
 
+0. Confirm you are on branch `slice-$ARGUMENTS` (`git branch --show-current`). If not, stop and ask the human.
 1. Read `AGENTS.md`, `docs/features/$ARGUMENTS/plan.md` and `docs/features/$ARGUMENTS/progress.md`. If the plan's status is not `approved`, stop and ask the human.
 2. Resume from the first unchecked item in progress.md. Do not redo finished phases.
 3. For each phase:

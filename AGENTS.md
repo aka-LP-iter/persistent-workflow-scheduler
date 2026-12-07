@@ -70,18 +70,24 @@ Each slice runs as: **research → plan → implement → review → close**, ea
 - `/plan-slice <NN-name>` → writes `plan.md`. No code.
 - `/implement-slice <NN-name>` → code + tests, tracks `progress.md`.
 - `/review-slice <NN-name>` → reviews the diff against spec, state machine and test plan.
-- `/close-slice <NN-name>` → writes `handoff.md`, updates `STATUS.md` and `decisions.md`, commits, tags.
+- `/close-slice <NN-name>` → writes `handoff.md`, updates `STATUS.md` and `decisions.md`, opens the pull request, and after your approval merges and tags.
 
 Rules:
 - Stay inside the current slice's scope as defined in `docs/slices.md`. If something outside scope is needed, write it under "Open issues" and stop.
 - If the plan turns out to be wrong during implementation, stop and report. Do not improvise a different design.
 - If you make or change a decision, add a decision entry. Never edit an old entry; supersede it.
 
-## Git rules
-- Commit at phase boundaries: after research and plan (docs only), after each implementation phase (code + tests, green), and at close.
+## Git and GitHub rules
+**One branch and one pull request per slice. `main` only receives finished, green slices.**
+- Branch name: `slice-NN-name` (e.g. `slice-03-claim`), created from an up-to-date `main` by `/research-slice`.
+- Never commit directly to `main`.
+- Commit at phase boundaries on the slice branch: research, plan, each implementation phase (green), review, close.
 - Commit message style: `slice-NN: <what changed>`.
-- Tag the close commit `slice-NN`.
-- Push only at close, with `git push && git push --tags`.
+- Local git work (commit, branch, push) uses the `git` CLI. Pushing uses the `gh` login already set up on this Mac.
+- GitHub work uses the **GitHub MCP server** (`github`): opening the pull request, adding review findings as comments, creating issues for deferred work, merging.
+- Pull request: title `Slice NN: <name>`, body = the slice's `handoff.md`, plus a link to `review.md`.
+- Merge only after the human approves, using a **merge commit** (not squash), so the phase-by-phase history stays visible. Then tag `slice-NN` on `main` and push the tag.
+- Each item in a handoff's "Open issues" becomes a GitHub issue labelled `deferred`, with the slice that should pick it up.
 - Never commit `.env`, tokens, or `.mcp.json`.
 
 ## Lessons learned

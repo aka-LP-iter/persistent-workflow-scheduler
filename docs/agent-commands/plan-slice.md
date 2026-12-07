@@ -5,6 +5,7 @@ argument-hint: <NN-name>
 
 You are running the PLAN phase for slice `$ARGUMENTS`. Do not write or change any code.
 
+0. Confirm you are on branch `slice-$ARGUMENTS` (`git branch --show-current`). If not, stop and ask the human.
 1. Read `AGENTS.md`, `docs/STATUS.md`, and `docs/features/$ARGUMENTS/research.md`. If research.md has any **CONFLICT** that is not marked resolved, stop and ask the human.
 2. Read the docs the research cites: the relevant sections of spec, state-machine, design, and the Active decisions. Read the code files the research points to.
 3. Write `docs/features/$ARGUMENTS/plan.md` using `docs/templates/plan.md`:
