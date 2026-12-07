@@ -1,0 +1,25 @@
+# Build output
+target/
+build/
+*.class
+*.log
+
+# Maven wrapper download cache
+.mvn/wrapper/maven-wrapper.jar
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS files
+.DS_Store
+
+# Local secrets and machine-specific config (never commit)
+.env
+.env.*
+.mcp.json
+.claude/settings.local.json
