@@ -35,7 +35,7 @@ Request:
   ]
 }
 ```
-- `priority`: any integer, negative allowed (D-013). Higher runs first.
+- `priority`: any integer, negative allowed (D-013). Higher runs first. Optional: defaults to 0 when missing (D-026). It only orders steps that are runnable at the same time; dependencies alone guarantee correct sequencing.
 - `dependencies`: list of `stepId`s. Duplicate entries are treated as one (D-014). Missing or null means none.
 
 Responses (D-024):
@@ -131,7 +131,6 @@ Response `200 OK`:
 | `STEP_ID_REQUIRED` | a step's `stepId` missing or blank |
 | `DUPLICATE_STEP_ID` | two steps share a `stepId` |
 | `INVALID_MAX_ATTEMPTS` | `maxAttempts` missing or <= 0 |
-| `PRIORITY_REQUIRED` | `priority` missing |
 | `UNKNOWN_DEPENDENCY` | a dependency names a step not in the definition |
 | `SELF_DEPENDENCY` | a step lists itself as a dependency |
 | `DEPENDENCY_CYCLE` | the graph has a cycle (self-dependencies are reported only as `SELF_DEPENDENCY`, unknown dependencies are ignored for cycle detection) |

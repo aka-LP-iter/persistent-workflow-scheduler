@@ -161,7 +161,14 @@ Format:
 - Affects: spec.md §2.1
 
 ## D-025: Priority is required
-- Status: Active
+- Status: Superseded by D-026
 - Context: The exercise lists priority as a step field but does not say whether it can be omitted.
 - Decision: Missing `priority` is a validation error, `PRIORITY_REQUIRED`. No silent default.
 - Affects: spec.md §4.1, test-plan.md
+
+## D-026: Missing priority defaults to 0
+- Status: Active
+- Made in: Pre-build
+- Context: Reconsidered D-025. Dependencies guarantee correctness: a step never runs before the steps it needs. Priority only orders steps that are already safe to run together, and only matters when a worker claims fewer than all runnable steps. So a default can change order but never produce a wrong result.
+- Decision: `priority` is optional and defaults to 0 when missing. Negative values still sort below the default. Clients set priority whenever order among parallel steps matters. Listed in the README as an assumption. This stays within the exercise's validation list.
+- Affects: spec.md §2.1 and §4.1, test-plan.md T-16, slices.md (01-register, 07-readme)

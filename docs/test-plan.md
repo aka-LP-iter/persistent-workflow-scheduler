@@ -19,7 +19,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-13 | U | `stepId` missing; blank | `STEP_ID_REQUIRED` |
 | T-14 | U | Two steps with the same `stepId` | `DUPLICATE_STEP_ID` |
 | T-15 | U | `maxAttempts` 0; -1; missing | `INVALID_MAX_ATTEMPTS` |
-| T-16 | U | `priority` missing | `PRIORITY_REQUIRED` (D-025) |
+| T-16 | U | `priority` missing | accepted, stored as 0; orders after a step with priority 1 and before one with -1 (D-026) |
 | T-17 | U | Dependency on a step not in the definition | `UNKNOWN_DEPENDENCY` |
 | T-18 | U | Step depends on itself | `SELF_DEPENDENCY` only, not also `DEPENDENCY_CYCLE` |
 | T-19 | U | Cycles: a↔b; a→b→c→a; a cycle not reachable from any root | `DEPENDENCY_CYCLE` |
