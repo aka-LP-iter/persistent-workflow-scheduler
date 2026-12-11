@@ -50,7 +50,7 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 
 ## 5. Key algorithms
 **Validation and cycle detection** (NFR-8)
-1. Check names, ids, duplicates, `maxAttempts`, `priority`, limits, unknown and self dependencies. Collect all errors.
+1. Check names, ids, duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors.
 2. Cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
 
 **Claim**

@@ -167,7 +167,7 @@ Format:
 - Affects: spec.md §4.1, test-plan.md
 
 ## D-026: Missing priority defaults to 0
-- Status: Active
+- Status: Superseded by D-029
 - Made in: Pre-build
 - Context: Reconsidered D-025. Dependencies guarantee correctness: a step never runs before the steps it needs. Priority only orders steps that are already safe to run together, and only matters when a worker claims fewer than all runnable steps. So a default can change order but never produce a wrong result.
 - Decision: `priority` is optional and defaults to 0 when missing. Negative values still sort below the default. Clients set priority whenever order among parallel steps matters. Listed in the README as an assumption. This stays within the exercise's validation list.
@@ -186,3 +186,10 @@ Format:
 - Context: The spec §4.1 validation codes only ever appear inside `details`. The top-level code for a validation failure is `INVALID_WORKFLOW_DEFINITION`. Sharing one enum would force each detail code to have a meaningless HTTP status.
 - Decision: `domain/DetailCode` holds the §4.1 codes, and `ErrorDetail.code` is a `DetailCode`. `ErrorCode` holds only top-level codes, and each one has an HTTP status in the api layer's single table. A test enforces this. No change to the API response.
 - Affects: design.md §6
+
+## D-029: Priority is required (no default)
+- Status: Active
+- Made in: 01-register (research review)
+- Context: Reconsidered D-026. A silent default of 0 hides client mistakes: a step that forgot its priority quietly sorts among the other steps instead of being rejected. Requiring it keeps claim order explicit and keeps the stored definition exactly as the client meant it.
+- Decision: `priority` is required on every step. A missing or `null` `priority` is a validation error with detail code `PRIORITY_REQUIRED`, collected with the other problems into `details` of `400 INVALID_WORKFLOW_DEFINITION`. Any `int` is still accepted, negative included (D-013). A non-integer value (e.g. a string) is a JSON type error, `400 MALFORMED_REQUEST`. This adds one code beyond the exercise's validation list; listed in the README as an assumption. `DetailCode` gains `PRIORITY_REQUIRED` when slice 01 is implemented.
+- Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-16, slices.md (01-register, 07-readme)

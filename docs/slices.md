@@ -16,7 +16,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 01-register: Register workflow definition
 - **Delivers:** `StepDefinition`, `WorkflowDefinition`, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, `POST /workflows`.
-- **Read:** spec §1, §2.1, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-021, D-024, D-026.
+- **Read:** spec §1, §2.1, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-021, D-024, D-029.
 - **Tests:** T-10 to T-26.
 - **Not doing:** runs.
 
@@ -53,5 +53,5 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 ## 07-readme: README and design write-up
 - **Delivers:** README with: how to run and test, API examples (curl), in-memory storage choice and why, every assumption (link decisions), trade-offs, and the production evolution summary (design §8).
 - **Read:** decisions.md (all active), design §8, STATUS.md.
-- **Checklist:** README covers each exercise deliverable (run instructions, storage choice, assumptions, trade-offs); every added assumption (D-009, D-026, etc.) is listed; follow-up questions each have a short answer; commands in the README actually work from a fresh clone.
+- **Checklist:** README covers each exercise deliverable (run instructions, storage choice, assumptions, trade-offs); every added assumption (D-009, D-029, etc.) is listed; follow-up questions each have a short answer; commands in the README actually work from a fresh clone.
 - **Not doing:** code changes, except fixing anything the README review exposes.
