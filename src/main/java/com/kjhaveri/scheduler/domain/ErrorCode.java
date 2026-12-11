@@ -1,8 +1,9 @@
 package com.kjhaveri.scheduler.domain;
 
 /**
- * Error codes from spec section 4. Each slice adds the codes it needs.
- * HTTP status mapping lives in the api layer (GlobalErrorHandler), not here.
+ * Top-level error codes (spec §4.2, §2.1 and D-027). Each slice adds the codes it needs.
+ * Every code here must have an HTTP status in the api layer's table (GlobalErrorHandler).
+ * Codes that only appear inside {@code details} belong in {@link DetailCode}.
  */
 public enum ErrorCode {
     MALFORMED_REQUEST,

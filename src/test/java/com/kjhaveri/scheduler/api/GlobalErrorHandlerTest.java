@@ -1,5 +1,6 @@
 package com.kjhaveri.scheduler.api;
 
+import com.kjhaveri.scheduler.domain.DetailCode;
 import com.kjhaveri.scheduler.domain.DomainException;
 import com.kjhaveri.scheduler.domain.ErrorCode;
 import com.kjhaveri.scheduler.domain.ErrorDetail;
@@ -20,17 +21,17 @@ class GlobalErrorHandlerTest {
 
     @ParameterizedTest
     @EnumSource(ErrorCode.class)
-    @DisplayName("T-03 every ErrorCode has an HTTP status in the single status table")
+    @DisplayName("every ErrorCode has an HTTP status in the single status table")
     void everyErrorCodeHasStatus(ErrorCode code) {
         assertThat(GlobalErrorHandler.statusFor(code)).isNotNull();
     }
 
     @Test
-    @DisplayName("T-03 DomainException maps to its status and keeps details in order")
+    @DisplayName("DomainException maps to its status and keeps details in order")
     void domainExceptionBodyKeepsDetails() {
         var details = List.of(
-                new ErrorDetail(ErrorCode.MALFORMED_REQUEST, "first", "a"),
-                new ErrorDetail(ErrorCode.MALFORMED_REQUEST, "second", null));
+                new ErrorDetail(DetailCode.EMPTY_STEPS, "first", "steps"),
+                new ErrorDetail(DetailCode.DEPENDENCY_CYCLE, "second", null));
         var exception = new DomainException(ErrorCode.MALFORMED_REQUEST, "bad input", details);
 
         ResponseEntity<ErrorResponse> response = handler.handleDomainException(exception);
@@ -39,12 +40,12 @@ class GlobalErrorHandlerTest {
         assertThat(response.getBody()).isEqualTo(new ErrorResponse(
                 "MALFORMED_REQUEST",
                 "bad input",
-                List.of(new ErrorResponse.Detail("MALFORMED_REQUEST", "first", "a"),
-                        new ErrorResponse.Detail("MALFORMED_REQUEST", "second", null))));
+                List.of(new ErrorResponse.Detail("EMPTY_STEPS", "first", "steps"),
+                        new ErrorResponse.Detail("DEPENDENCY_CYCLE", "second", null))));
     }
 
     @Test
-    @DisplayName("T-03 DomainException details are an unmodifiable copy")
+    @DisplayName("DomainException details are an unmodifiable copy")
     void domainExceptionDetailsAreUnmodifiable() {
         var exception = new DomainException(ErrorCode.MALFORMED_REQUEST, "bad input");
 

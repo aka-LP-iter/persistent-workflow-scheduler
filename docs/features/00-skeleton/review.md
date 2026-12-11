@@ -101,3 +101,9 @@ There are no concurrency tests in this slice, so no triple run was needed.
 - the D-027 entry, with the Option A wording from nit 5
 - spec §4.2, design §6 and the test-plan T-04 row
 - pinning Spring Boot 4.2.0 in STATUS.md
+
+## Resolution (2026-12-10)
+- Should-fix 1: **fixed.** The human chose a separate enum. `domain/DetailCode` holds the §4.1 codes, `ErrorDetail` uses it, and `ErrorCode` is top-level only.
+- Should-fix 2: **fixed.** The test-ID prefixes were removed from `GlobalErrorHandlerTest`.
+- Nits: not addressed. Carry nit 5 (Option A wording) into D-027 at close.
+- `./mvnw clean test` after the fixes: 17 tests, all green.

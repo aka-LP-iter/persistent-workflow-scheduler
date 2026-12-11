@@ -7,7 +7,7 @@ import java.util.Objects;
  *
  * @param field the offending field, or {@code null} when the problem is not tied to one field
  */
-public record ErrorDetail(ErrorCode code, String message, String field) {
+public record ErrorDetail(DetailCode code, String message, String field) {
 
     public ErrorDetail {
         Objects.requireNonNull(code, "code");
