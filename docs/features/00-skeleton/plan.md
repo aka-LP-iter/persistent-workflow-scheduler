@@ -29,7 +29,6 @@ Later slices then only add behaviour. It ends with T-01 to T-03 green.
 - No `ErrorCode` values beyond what this slice tests. Each later slice adds its own codes together with their HTTP status (YAGNI).
 - No request body size limit (NFR-7 belongs to slice 06), no metrics, no structured step logging.
 - No README content (slice 07).
-- No framework-level error mapping (unknown path, 405, 415, 500) unless D-027 below is approved. See Phase 4.
 
 ## Approach
 This follows design §1 and §6. The project is created from Spring Initializr (start.spring.io), because there is no system Maven to generate a wrapper. The Initializr zip contains a pom and a wrapper with the correct Boot 4 module names. The implementer asks the human before downloading it, then trims it to the dependencies below.
@@ -103,7 +102,7 @@ The other packages:
 - [ ] `./mvnw test` green
 - [ ] Both rules shown to fail on a deliberate violation (not committed)
 
-## Phase 4 (only if D-027 is approved): Framework errors in the standard body
+## Phase 4: Framework errors in the standard body (D-027)
 **Changes**
 - `domain/ErrorCode.java`: add `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` and `INTERNAL_ERROR`.
 - `api/GlobalErrorHandler.java`:
@@ -120,11 +119,11 @@ The other packages:
 - [ ] Every error the service can return uses `{code, message}` (NFR-11)
 
 ## Decisions needed or made
-- **Proposed D-027: Framework-level errors use the standard error body.**
+- **D-027: Framework-level errors use the standard error body.** Approved by the human on 2026-12-10. The entry is added to decisions.md, with spec §4.2, design §6 and the test-plan T-04 row, at `/close-slice`.
   - Context: NFR-11 says *every* error uses one body shape, but spec §4.2 has no codes for an unknown path, a wrong method, a wrong content type or an unexpected server error. Without a mapping, Spring returns its own body.
   - Decision: add `ENDPOINT_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `UNSUPPORTED_MEDIA_TYPE` (415) and `INTERNAL_ERROR` (500, generic message, details logged only).
   - Affects: spec §4.2, design §6, test-plan.md (new T-04 in slice 0).
-  - **Recommendation: approve and do it here (Phase 4).** `GlobalErrorHandler` is being built now, and slice 06 is explicitly "no new behaviour". If it is not approved, drop Phase 4 and accept Spring's default body for these cases.
+  - Done here in Phase 4, because `GlobalErrorHandler` is being built now and slice 06 is "no new behaviour".
 - Plan choices that need no decision entry, because they don't change the behaviour the spec defines:
   - `ErrorCode` grows per slice instead of listing all spec codes now.
   - T-03 uses a test-only controller.
@@ -137,4 +136,4 @@ The other packages:
 | T-01 | 3 | `ArchitectureTest` |
 | T-02 | 1 | `api/HealthEndpointTest` |
 | T-03 | 2 | `api/MalformedRequestTest` |
-| T-04 (proposed, D-027) | 4 | `api/FrameworkErrorTest` |
+| T-04 (D-027) | 4 | `api/FrameworkErrorTest` |

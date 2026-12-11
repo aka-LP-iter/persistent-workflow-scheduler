@@ -21,7 +21,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
-## Phase 4 (only if D-027 is approved): Framework errors in the standard body
+## Phase 4: Framework errors in the standard body (D-027, approved 2026-12-10)
 - [ ] Tests written: T-04
 - [ ] Code written
 - [ ] `./mvnw test` green
