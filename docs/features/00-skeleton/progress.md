@@ -3,10 +3,10 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Project scaffold and health endpoint
-- [ ] Precondition: `java -version` shows 21
-- [ ] Tests written: T-02
-- [ ] Code written
-- [ ] `./mvnw test` green
+- [x] Precondition: `java -version` shows 21 (Homebrew openjdk@21 21.0.13.1, used via `JAVA_HOME=/opt/homebrew/opt/openjdk@21`)
+- [x] Tests written: T-02 (failed first: no `@SpringBootConfiguration`)
+- [x] Code written
+- [x] `./mvnw test` green (1 test). `spring-boot:run` serves `{"status":"UP"}` on /actuator/health
 - [ ] Committed: `<hash>`
 
 ## Phase 2: Error model and malformed requests
@@ -28,7 +28,8 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Not started. Blocked until JDK 21 is installed.
+- JDK 21 is not on the default PATH. Run Maven with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw ...`.
+- Wrapper scripts and `.gitattributes` come from Spring Initializr (Boot 4.2.0, wrapper 3.3.4, `only-script`, Maven 3.10.2). `pom.xml` was hand-written.
 
 ## Deviations from plan
 - None.
