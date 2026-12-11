@@ -19,17 +19,19 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-01 (ID in rule field names and `as(...)`: ArchUnit fields cannot take `@DisplayName`)
 - [x] Each rule checked against a deliberate violation (not committed): both reported `Rule 'T-01 ...' was violated`
 - [x] `./mvnw test` green (8 tests)
-- [x] Committed: see `slice-00: phase 3` in git log
+- [x] Committed: `a19d705`
 
 ## Phase 4: Framework errors in the standard body (D-027, approved 2026-12-10)
-- [ ] Tests written: T-04
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-04 (failed first: Spring's default bodies, and the 500 escaped unhandled)
+- [x] Code written
+- [x] `./mvnw test` green (17 tests). Running app checked: 404 and 405 return `{code, message}`
+- [x] Committed: see `slice-00: phase 4` in git log
 
 ## Notes for a resuming session
 - JDK 21 is not on the default PATH. Run Maven with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw ...`.
 - Wrapper scripts and `.gitattributes` come from Spring Initializr (Boot 4.2.0, wrapper 3.3.4, `only-script`, Maven 3.10.2). `pom.xml` was hand-written.
 
 ## Deviations from plan
-- None.
+- **Phase 4 catch-all is narrower than "any other `Exception` → 500".** If the plan were followed literally, Spring MVC's own client errors that have no D-027 code would come back as 500. One example is a missing request parameter, which should be a 400. The handler rethrows any `org.springframework.web.ErrorResponse` exception so Spring keeps its 4xx status. Those errors therefore still use Spring's default body. The test "T-04 other framework 4xx errors keep their status" pins this down. No behaviour the spec defines changes, but the human should confirm it, and D-027's text at close should mention it.
+- **T-01 naming.** ArchUnit rule fields cannot take JUnit `@DisplayName`, so the ID is in the field name (`T01_...`) and in the rule's `as("T-01 ...")` text. AGENTS.md allows "a comment or display name".
+- **Extra 405/415 detail.** The 405 response carries the `Allow` header, and the 415 response carries `Accept`, both taken from Spring's exception headers.
