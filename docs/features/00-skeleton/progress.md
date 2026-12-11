@@ -7,13 +7,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-02 (failed first: no `@SpringBootConfiguration`)
 - [x] Code written
 - [x] `./mvnw test` green (1 test). `spring-boot:run` serves `{"status":"UP"}` on /actuator/health
-- [ ] Committed: `<hash>`
+- [x] Committed: `6ebd52d`
 
 ## Phase 2: Error model and malformed requests
-- [ ] Tests written: T-03 (plus the `GlobalErrorHandlerTest` status-table check)
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-03 (plus the `GlobalErrorHandlerTest` status-table check). Failed first: missing classes
+- [x] Code written
+- [x] `./mvnw test` green (6 tests)
+- [x] Committed: see `slice-00: phase 2` in git log
 
 ## Phase 3: Architecture guard rails
 - [ ] Tests written: T-01
