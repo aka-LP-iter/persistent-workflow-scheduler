@@ -9,6 +9,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-01 | U | ArchUnit: `domain` imports nothing outside `java.*`; `api` does not access `persistence` | rule passes |
 | T-02 | A | `GET /actuator/health` | 200, status UP |
 | T-03 | A | Malformed JSON body to any POST endpoint | 400 `MALFORMED_REQUEST`, standard error body |
+| T-04 | A | Unknown path, wrong method, unsupported content type, unexpected exception (D-027) | 404 / 405 (+`Allow`) / 415 / 500 with codes `ENDPOINT_NOT_FOUND` / `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` / `INTERNAL_ERROR`, standard error body, no leaked exception message. Other Spring 4xx errors keep their status |
 
 ## Slice 1: Register workflow definition (spec §2.1, §4.1)
 | ID | Level | Case | Expected |

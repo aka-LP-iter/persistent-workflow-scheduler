@@ -172,3 +172,17 @@ Format:
 - Context: Reconsidered D-025. Dependencies guarantee correctness: a step never runs before the steps it needs. Priority only orders steps that are already safe to run together, and only matters when a worker claims fewer than all runnable steps. So a default can change order but never produce a wrong result.
 - Decision: `priority` is optional and defaults to 0 when missing. Negative values still sort below the default. Clients set priority whenever order among parallel steps matters. Listed in the README as an assumption. This stays within the exercise's validation list.
 - Affects: spec.md §2.1 and §4.1, test-plan.md T-16, slices.md (01-register, 07-readme)
+
+## D-027: Framework-level errors use the standard error body
+- Status: Active
+- Made in: 00-skeleton
+- Context: NFR-11 says every error uses one body shape, but spec §4.2 had no codes for an unknown path, a wrong HTTP method, an unsupported content type or an unexpected server error. Without a mapping, Spring returns its own body for these.
+- Decision: Add `ENDPOINT_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405, with an `Allow` header), `UNSUPPORTED_MEDIA_TYPE` (415) and `INTERNAL_ERROR` (500). The 500 has a generic message, and the stack trace is logged, never returned. Two exceptions: other Spring MVC exceptions that carry their own 4xx status keep that status and Spring's default body, so a client error is never reported as a 500. Errors raised outside Spring MVC, such as in a servlet filter, go to Boot's `/error` with Spring's body. The current API can't trigger either case (D-020: JSON bodies, string path variables). The standard body covers every code in the status table.
+- Affects: spec.md §4.2 and NFR-11, design.md §6, test-plan.md T-04, slices.md (00-skeleton tests)
+
+## D-028: Detail codes are a separate enum
+- Status: Active
+- Made in: 00-skeleton
+- Context: The spec §4.1 validation codes only ever appear inside `details`. The top-level code for a validation failure is `INVALID_WORKFLOW_DEFINITION`. Sharing one enum would force each detail code to have a meaningless HTTP status.
+- Decision: `domain/DetailCode` holds the §4.1 codes, and `ErrorDetail.code` is a `DetailCode`. `ErrorCode` holds only top-level codes, and each one has an HTTP status in the api layer's single table. A test enforces this. No change to the API response.
+- Affects: design.md §6
