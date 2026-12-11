@@ -151,6 +151,10 @@ Response `200 OK`:
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
 | `MALFORMED_REQUEST` | 400 | body is not valid JSON or has wrong types |
+| `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
+| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |
+| `INTERNAL_ERROR` | 500 | unexpected server error; generic message, details only in the log (D-027) |
 
 ## 5. Non-functional requirements
 **Consistency and concurrency**
@@ -172,7 +176,7 @@ Response `200 OK`:
 - NFR-10: None. State is in memory and lost on restart (D-002). README states this and the PostgreSQL path.
 
 **API behaviour**
-- NFR-11: One error body shape for every error.
+- NFR-11: One error body shape for every error. This covers every code in sections 2 and 4. Spring MVC errors that have no code keep their own status and Spring's body. See D-027.
 - NFR-12: Status codes as in sections 2 and 4.
 - NFR-13: Deterministic responses: summary steps sorted by `stepId`, claims in priority order, sequential run ids.
 

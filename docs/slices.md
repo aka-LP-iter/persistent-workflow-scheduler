@@ -10,7 +10,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Goal:** a buildable Spring Boot project with the agreed structure and guard rails, so later slices only add behaviour.
 - **Delivers:** Maven wrapper project (Java 21, latest stable Spring Boot, pinned in STATUS.md), packages from AGENTS.md, `ErrorCode` + `DomainException` + `GlobalErrorHandler` with the standard error body, Actuator health, ArchUnit rules, JUnit 5 + AssertJ, `.gitignore` already present.
 - **Read:** spec §2 (error body), §2.6, §4.2 (`MALFORMED_REQUEST`), NFR-11, NFR-17, NFR-21; design §1, §6.
-- **Tests:** T-01 to T-03.
+- **Tests:** T-01 to T-04 (T-04 added by D-027).
 - **Not doing:** any workflow behaviour.
 - **Check before starting:** `java -version` shows 21 or later on the Mac.
 

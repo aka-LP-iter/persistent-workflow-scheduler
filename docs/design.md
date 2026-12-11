@@ -66,8 +66,14 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
 3. On T4, breadth-first walk of the reverse dependency map; every `pending` dependent becomes `blocked` (T5). Each step is visited once.
 
 ## 6. Error handling (D-008)
-- Domain and application code throw `DomainException(ErrorCode, message, details)`.
-- `GlobalErrorHandler` (`@RestControllerAdvice`) maps `ErrorCode` → HTTP status through a single table, and also maps JSON parsing errors to `MALFORMED_REQUEST`.
+- Domain and application code throw `DomainException(ErrorCode, message, details)`. Each detail is an `ErrorDetail(DetailCode, message, field)`.
+- `ErrorCode` holds top-level codes only. Validation problem codes (spec §4.1) are a separate `DetailCode` enum, because they never appear at the top level and have no HTTP status (D-028).
+- `GlobalErrorHandler` (`@RestControllerAdvice`) maps `ErrorCode` → HTTP status through a single table, which a test keeps complete. It also maps:
+  - JSON parsing errors → `MALFORMED_REQUEST`
+  - Spring's 404, 405 and 415 → `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`
+  - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
+
+  Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
 - Controllers never build error responses themselves.
 
 ## 7. Observability
