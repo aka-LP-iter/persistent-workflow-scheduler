@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/00-skeleton/research.md
 git_commit: a616fd1
 date: 2026-12-10
-status: draft
+status: approved
 ---
 
 # Plan: 00-skeleton (walking skeleton)
