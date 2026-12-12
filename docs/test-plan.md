@@ -11,26 +11,29 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-03 | A | Malformed JSON body to any POST endpoint | 400 `MALFORMED_REQUEST`, standard error body |
 | T-04 | A | Unknown path, wrong method, unsupported content type, unexpected exception (D-027) | 404 / 405 (+`Allow`) / 415 / 500 with codes `ENDPOINT_NOT_FOUND` / `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` / `INTERNAL_ERROR`, standard error body, no leaked exception message. Other Spring 4xx errors keep their status |
 
-## Slice 1: Register workflow definition (spec §2.1, §4.1)
+## Slice 1: Register workflow definition (spec §2.1, §2.7, §4.1)
 | ID | Level | Case | Expected |
 |---|---|---|---|
-| T-10 | A | Valid definition (the spec §6 example) | 201, stored definition returned |
+| T-10 | A | Valid definition (the spec §6 example) | 201, stored definition returned, `Location: /workflows/model-publish` (D-033) |
 | T-11 | U | `workflowName` missing; blank `"  "` | `WORKFLOW_NAME_REQUIRED` |
 | T-12 | U | `steps` missing; `[]` | `EMPTY_STEPS` (D-009) |
-| T-13 | U | `stepId` missing; blank | `STEP_ID_REQUIRED` |
-| T-14 | U | Two steps with the same `stepId` | `DUPLICATE_STEP_ID` |
+| T-13 | U | `stepId` missing; blank; `null` element in `steps` | `STEP_ID_REQUIRED`; the `null` element also gets `PRIORITY_REQUIRED` and `INVALID_MAX_ATTEMPTS` (D-031) |
+| T-14 | U | Two steps with the same `stepId`; the same plus a cycle | `DUPLICATE_STEP_ID`; no `DEPENDENCY_CYCLE` (D-031) |
 | T-15 | U | `maxAttempts` 0; -1; missing | `INVALID_MAX_ATTEMPTS` |
 | T-16 | U+A | `priority` missing; `null` | `PRIORITY_REQUIRED` in `details`, 400 `INVALID_WORKFLOW_DEFINITION`, nothing stored (D-029) |
-| T-17 | U | Dependency on a step not in the definition | `UNKNOWN_DEPENDENCY` |
+| T-17 | U | Dependency on a step not in the definition; `null` or blank entry; the same unknown entry twice | `UNKNOWN_DEPENDENCY`; the repeated entry is reported once (D-031) |
 | T-18 | U | Step depends on itself | `SELF_DEPENDENCY` only, not also `DEPENDENCY_CYCLE` |
 | T-19 | U | Cycles: a↔b; a→b→c→a; a cycle not reachable from any root | `DEPENDENCY_CYCLE` |
-| T-20 | U+A | Definition with three different problems | all three in `details`, 400 `INVALID_WORKFLOW_DEFINITION` |
-| T-21 | U | Step lists the same dependency twice | accepted; stored once (D-014) |
+| T-20 | U+A | Definition with three different problems | all three in `details`, in request order with indexed `field` paths (D-031), 400 `INVALID_WORKFLOW_DEFINITION` |
+| T-21 | U | Step lists the same dependency twice | accepted; stored once, in order of first occurrence (D-014, D-034) |
 | T-22 | U | Negative priority | accepted (D-013) |
-| T-23 | U | 1,001 steps; 1,001 dependencies on one step; 129-char id or name | `LIMIT_EXCEEDED` (D-021) |
+| T-23 | U | 1,001 steps; 1,001 distinct dependencies on one step; 129-char id or name; a limit exceeded plus another problem; 1,001 entries with 1,000 or fewer distinct | `LIMIT_EXCEEDED`, one per violation (D-021); the other problem is reported too; the last case has no `LIMIT_EXCEEDED` (D-031) |
 | T-24 | A | Register the same name twice | second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005) |
-| T-25 | C | 20 threads register the same name at once | exactly one 201, the rest 409 |
+| T-25 | C | 20 threads `POST /workflows` with the same name at once | exactly one 201, the rest 409 |
 | T-26 | U | Diamond a→b, a→c, b→d, c→d | valid (no false cycle) |
+| T-27 | U | `/`, `\`, a space (inner or leading) or an accented letter in `workflowName` or `stepId`; a blank value; all allowed characters | `INVALID_CHARACTER`; blank gets only its `..._REQUIRED` code; accepted unchanged (D-032) |
+| T-28 | A | `priority` or `maxAttempts` as `"10"`, `1.5`; `stepId` or a dependency as `123` | 400 `MALFORMED_REQUEST` (D-030) |
+| T-29 | A | `GET /workflows/{workflowName}`: registered; unknown | 200, same body as the 201; 404 `WORKFLOW_NOT_FOUND` (D-033) |
 
 ## Slice 2: Start run and run summary (spec §2.2, §2.5)
 | ID | Level | Case | Expected |

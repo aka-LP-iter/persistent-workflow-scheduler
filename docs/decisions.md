@@ -193,3 +193,47 @@ Format:
 - Context: Reconsidered D-026. A silent default of 0 hides client mistakes: a step that forgot its priority quietly sorts among the other steps instead of being rejected. Requiring it keeps claim order explicit and keeps the stored definition exactly as the client meant it.
 - Decision: `priority` is required on every step. A missing or `null` `priority` is a validation error with detail code `PRIORITY_REQUIRED`, collected with the other problems into `details` of `400 INVALID_WORKFLOW_DEFINITION`. Any `int` is still accepted, negative included (D-013). A non-integer value (e.g. a string) is a JSON type error, `400 MALFORMED_REQUEST`. This adds one code beyond the exercise's validation list; listed in the README as an assumption. `DetailCode` gains `PRIORITY_REQUIRED` when slice 01 is implemented.
 - Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-16, slices.md (01-register, 07-readme)
+
+## D-030: Wrong JSON types are rejected, never converted
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: By default Jackson 3 converts some wrong types silently: `"10"` becomes 10, `1.5` becomes 1, `123` becomes `"123"`. That contradicts D-029 and spec §4.2, which say a wrong type is `MALFORMED_REQUEST`.
+- Decision: Number fields accept only JSON integers in `int` range (`"10"`, `""`, `1.5` and `1.0` are rejected). Text fields accept only JSON strings. Any wrong type is `400 MALFORMED_REQUEST`. This applies to every endpoint.
+- Affects: spec.md §4.2, design.md §6, test-plan.md T-28, slices.md (01-register)
+
+## D-031: How definition problems are found and reported
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: Spec §4.1 listed the codes but not how they combine, or what `details` looks like.
+- Decision:
+  - A `null` element in `steps` is treated as an empty step, so it reports `STEP_ID_REQUIRED`, `PRIORITY_REQUIRED` and `INVALID_MAX_ATTEMPTS`.
+  - A `null` or blank entry in `dependencies` is `UNKNOWN_DEPENDENCY`.
+  - The 128-character limit applies to `workflowName` and each `stepId`, not to `dependencies` entries. An invalid entry there can never match a valid step.
+  - The limit of 1,000 dependencies per step counts distinct entries, after de-duplication (D-014).
+  - Exceeding a limit does not stop the other checks. All problems are still collected.
+  - Cycle detection is skipped when there is any `DUPLICATE_STEP_ID`, because the graph is ambiguous.
+  - One detail per violation. The same bad dependency repeated within one step is reported once, at its first position.
+  - `field` is an indexed path, e.g. `steps[2].maxAttempts` or `steps[2].dependencies[0]`. It is omitted for `DEPENDENCY_CYCLE`, which has no single location.
+  - `details` follow request order: workflow-level problems, then each step in order, then the cycle.
+- Affects: spec.md §4.1, NFR-5 and NFR-6, design.md §5, test-plan.md T-13, T-14, T-17, T-20 and T-23
+
+## D-032: Allowed characters in workflow names and step ids
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: Names and step ids are used in URLs. Tested on the slice 00 app: Tomcat rejects a path with an encoded `/` or `\` with its own HTML 400 page, before Spring runs. A workflow named `a/b` could be registered but never fetched or started.
+- Decision: `workflowName` and `stepId` may contain only ASCII letters, digits, `.`, `-` and `_`. Anything else, including any space, is detail code `INVALID_CHARACTER`. A missing or blank value reports only its `..._REQUIRED` code. Values are never trimmed or changed. Like D-029, this goes beyond the exercise's validation list and is listed in the README as an assumption.
+- Affects: spec.md §2.1 and §4.1, test-plan.md T-27, slices.md (01-register)
+
+## D-033: Get workflow definition endpoint and Location header
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: A `201` usually carries a `Location` header, but there was no endpoint for it to point to.
+- Decision: Add `GET /workflows/{workflowName}`, which returns `200` with the same body as registration, or `404 WORKFLOW_NOT_FOUND`. The registration `201` carries `Location: /workflows/{workflowName}`. This extends the paths in D-020 and the response in D-024. Both stay active.
+- Affects: spec.md §2.1 and §2.7, test-plan.md T-10 and T-29, slices.md (01-register)
+
+## D-034: The validator turns a draft into a definition
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: The validator must accept incomplete data, but `WorkflowDefinition` should always be valid, and `domain` cannot see the api request types.
+- Decision: `WorkflowDefinitionDraft` and `StepDefinitionDraft` are domain records with nullable fields. The api maps its request to a draft, and `DefinitionValidator` turns a draft into a `WorkflowDefinition`. Stored dependencies keep request order, first occurrence first. How to stop other code from building a `WorkflowDefinition` directly is still open, see the slice 01 research.
+- Affects: design.md §2 and §5, spec.md §2.1, test-plan.md T-21

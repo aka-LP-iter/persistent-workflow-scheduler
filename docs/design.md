@@ -22,8 +22,9 @@ Dependencies point inward. `domain` has no Spring imports, enforced by an ArchUn
 | Type | Kind | Responsibility |
 |---|---|---|
 | `StepDefinition` | record | `stepId`, `priority`, `maxAttempts`, `Set<String> dependencies` |
+| `WorkflowDefinitionDraft`, `StepDefinitionDraft` | records | unvalidated input with nullable fields; the api maps its request to these (D-034) |
 | `WorkflowDefinition` | record | name + ordered steps; built only through the validator, so it is always valid |
-| `DefinitionValidator` | class | collects every validation error (spec §4.1), detects cycles |
+| `DefinitionValidator` | class | turns a `WorkflowDefinitionDraft` into a `WorkflowDefinition`; collects every validation error (spec §4.1), detects cycles |
 | `StepStatus`, `RunStatus` | enums | the statuses in state-machine.md |
 | `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId` |
 | `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, `version`; methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `status()`, `summary()` |
@@ -50,8 +51,8 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 
 ## 5. Key algorithms
 **Validation and cycle detection** (NFR-8)
-1. Check names, ids, duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors.
-2. Cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
+1. Check names, ids, allowed characters (D-032), duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors, in the order and format of D-031.
+2. Unless there are duplicate step ids (D-031): cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
 
 **Claim**
 1. If the run is not `running` → return empty list (D-007).
@@ -74,6 +75,7 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
   - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
 
   Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
+- Jackson is configured to reject wrong JSON types instead of converting them (D-030).
 - Controllers never build error responses themselves.
 
 ## 7. Observability

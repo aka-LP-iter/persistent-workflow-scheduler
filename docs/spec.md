@@ -36,10 +36,11 @@ Request:
 }
 ```
 - `priority`: any integer, negative allowed (D-013). Higher runs first. Required: missing or `null` is `PRIORITY_REQUIRED`, with no default (D-029). It only orders steps that are runnable at the same time; dependencies alone guarantee correct sequencing.
+- `workflowName`, `stepId`: only ASCII letters, digits, `.`, `-` and `_` (D-032). Never trimmed or changed.
 - `dependencies`: list of `stepId`s. Duplicate entries are treated as one (D-014). Missing or null means none.
 
 Responses (D-024):
-- `201 Created`: the stored definition (steps in request order, dependencies de-duplicated).
+- `201 Created`: the stored definition (steps in request order; dependencies de-duplicated, in order of first occurrence, D-034), with a `Location: /workflows/{workflowName}` header (D-033).
 - `400`: validation failed. `code` = `INVALID_WORKFLOW_DEFINITION`, `details` lists every problem found (section 4.1).
 - `409 WORKFLOW_ALREADY_EXISTS`: a definition with this name exists (D-005).
 
@@ -110,6 +111,10 @@ Response `200 OK`:
 
 ### 2.6 Health: `GET /actuator/health` (Spring Actuator)
 
+### 2.7 Get workflow definition: `GET /workflows/{workflowName}` (D-033)
+- `200 OK`: the stored definition, same body as the `201` in section 2.1.
+- `404 WORKFLOW_NOT_FOUND`.
+
 ## 3. Scheduling rules
 - R-1: A step is runnable only when it is `pending` and all its dependencies have `succeeded`.
 - R-2: If a dependency becomes `failed` or `blocked`, the dependent step becomes `blocked`. This propagates transitively.
@@ -127,15 +132,24 @@ Response `200 OK`:
 | Code | Condition |
 |---|---|
 | `WORKFLOW_NAME_REQUIRED` | `workflowName` missing or blank |
+| `INVALID_CHARACTER` | `workflowName` or a `stepId` has a character outside ASCII letters, digits, `.`, `-`, `_` (D-032) |
 | `EMPTY_STEPS` | `steps` missing or empty (D-009) |
 | `STEP_ID_REQUIRED` | a step's `stepId` missing or blank |
 | `DUPLICATE_STEP_ID` | two steps share a `stepId` |
 | `INVALID_MAX_ATTEMPTS` | `maxAttempts` missing or <= 0 |
 | `PRIORITY_REQUIRED` | a step's `priority` missing or `null` (D-029) |
-| `UNKNOWN_DEPENDENCY` | a dependency names a step not in the definition |
+| `UNKNOWN_DEPENDENCY` | a dependency names a step not in the definition, or is `null` or blank (D-031) |
 | `SELF_DEPENDENCY` | a step lists itself as a dependency |
 | `DEPENDENCY_CYCLE` | the graph has a cycle (self-dependencies are reported only as `SELF_DEPENDENCY`, unknown dependencies are ignored for cycle detection) |
 | `LIMIT_EXCEEDED` | a size limit from D-021 is exceeded |
+
+How problems are reported (D-031):
+- A `null` element in `steps` is treated as an empty step.
+- One detail per violation. The same bad dependency repeated within one step is reported once, at its first position.
+- `field` is an indexed path, e.g. `steps[2].maxAttempts` or `steps[2].dependencies[0]`. It is omitted for `DEPENDENCY_CYCLE`.
+- Order: workflow-level problems, then each step in request order, then the cycle.
+- Exceeding a limit does not stop the other checks.
+- Cycle detection is skipped when there is any `DUPLICATE_STEP_ID`.
 
 ### 4.2 Run and execution operations
 | Code | HTTP | Condition |
@@ -151,7 +165,7 @@ Response `200 OK`:
 | `STEP_NOT_IN_PROGRESS` | 409 | completing a step that is not `in_progress` |
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
-| `MALFORMED_REQUEST` | 400 | body is not valid JSON or has wrong types |
+| `MALFORMED_REQUEST` | 400 | body is not valid JSON or has wrong types. Values are never converted between types (D-030) |
 | `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |
@@ -165,8 +179,8 @@ Response `200 OK`:
 - NFR-4: NFR-1 to NFR-3 are proven by multi-threaded tests.
 
 **Limits** (D-021; exceeding them returns 400)
-- NFR-5: At most 1,000 steps per workflow and 1,000 dependencies per step.
-- NFR-6: `maxCount` 1 to 100. IDs and names up to 128 characters.
+- NFR-5: At most 1,000 steps per workflow and 1,000 distinct dependencies per step (D-031).
+- NFR-6: `maxCount` 1 to 100. IDs and names up to 128 characters. Entries in `dependencies` are not length-checked (D-031).
 - NFR-7: Request body up to 1 MB.
 
 **Performance** (sanity targets on one local instance)
