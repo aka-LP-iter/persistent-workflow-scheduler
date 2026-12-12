@@ -75,7 +75,7 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
   - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
 
   Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
-- Jackson is configured to reject wrong JSON types instead of converting them (D-030).
+- Jackson is configured to reject wrong JSON types instead of converting them (D-030), and to reject unknown fields (D-035).
 - Controllers never build error responses themselves.
 
 ## 7. Observability

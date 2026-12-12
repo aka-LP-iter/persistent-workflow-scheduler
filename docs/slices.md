@@ -15,8 +15,8 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Check before starting:** `java -version` shows 21 or later on the Mac.
 
 ## 01-register: Register workflow definition
-- **Delivers:** `StepDefinition`, `WorkflowDefinition` and their drafts, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, strict JSON types (D-030), `POST /workflows`, `GET /workflows/{workflowName}`.
-- **Read:** spec §1, §2.1, §2.7, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-021, D-024, D-029 to D-034.
+- **Delivers:** `StepDefinition`, `WorkflowDefinition` and their drafts, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, strict JSON types and fields (D-030, D-035), `POST /workflows`, `GET /workflows/{workflowName}`.
+- **Read:** spec §1, §2.1, §2.7, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-021, D-024, D-029 to D-035.
 - **Tests:** T-10 to T-29.
 - **Not doing:** runs.
 

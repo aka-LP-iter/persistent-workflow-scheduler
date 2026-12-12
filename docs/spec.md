@@ -165,7 +165,7 @@ How problems are reported (D-031):
 | `STEP_NOT_IN_PROGRESS` | 409 | completing a step that is not `in_progress` |
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
-| `MALFORMED_REQUEST` | 400 | body is not valid JSON or has wrong types. Values are never converted between types (D-030) |
+| `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, or has an unknown field (D-035). Values are never converted between types (D-030) |
 | `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |

@@ -237,3 +237,10 @@ Format:
 - Context: The validator must accept incomplete data, but `WorkflowDefinition` should always be valid, and `domain` cannot see the api request types.
 - Decision: `WorkflowDefinitionDraft` and `StepDefinitionDraft` are domain records with nullable fields. The api maps its request to a draft, and `DefinitionValidator` turns a draft into a `WorkflowDefinition`. Stored dependencies keep request order, first occurrence first. How to stop other code from building a `WorkflowDefinition` directly is still open, see the slice 01 research.
 - Affects: design.md §2 and §5, spec.md §2.1, test-plan.md T-21
+
+## D-035: Unknown JSON fields are rejected
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: Jackson 3 ignores unknown fields by default. A misspelled `dependecies` would register a step with no dependencies, and that step would run too early.
+- Decision: A request body with a field the API does not define is `400 MALFORMED_REQUEST`, at any level of the body and on every endpoint. Clients cannot send extra fields. Listed in the README as an assumption.
+- Affects: spec.md §4.2, design.md §6, test-plan.md T-28, slices.md (01-register)
