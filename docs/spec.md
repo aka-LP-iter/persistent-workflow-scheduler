@@ -36,7 +36,7 @@ Request:
 }
 ```
 - `priority`: any integer, negative allowed (D-013). Higher runs first. Required: missing or `null` is `PRIORITY_REQUIRED`, with no default (D-029). It only orders steps that are runnable at the same time; dependencies alone guarantee correct sequencing.
-- `workflowName`, `stepId`: only ASCII letters, digits, `.`, `-` and `_` (D-032). Never trimmed or changed.
+- `workflowName`, `stepId`: only ASCII letters, digits, `.`, `-` and `_` (D-032), and not exactly `.` or `..` (D-036). Never trimmed or changed.
 - `dependencies`: list of `stepId`s. Duplicate entries are treated as one (D-014). Missing or null means none.
 
 Responses (D-024):
@@ -132,7 +132,7 @@ Response `200 OK`:
 | Code | Condition |
 |---|---|
 | `WORKFLOW_NAME_REQUIRED` | `workflowName` missing or blank |
-| `INVALID_CHARACTER` | `workflowName` or a `stepId` has a character outside ASCII letters, digits, `.`, `-`, `_` (D-032) |
+| `INVALID_CHARACTER` | `workflowName` or a `stepId` has a character outside ASCII letters, digits, `.`, `-`, `_` (D-032), or is exactly `.` or `..` (D-036) |
 | `EMPTY_STEPS` | `steps` missing or empty (D-009) |
 | `STEP_ID_REQUIRED` | a step's `stepId` missing or blank |
 | `DUPLICATE_STEP_ID` | two steps share a `stepId` |

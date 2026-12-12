@@ -12,7 +12,7 @@ status: draft
 What does this slice need to build, and what in the current code and docs does it depend on?
 
 ## Summary
-Slice 00 left a walking skeleton: the error model (`ErrorCode`, `DetailCode`, `ErrorDetail`, `DomainException`), the standard error body and `GlobalErrorHandler`, plus empty `application/` and `persistence/` packages. Nothing about workflows exists yet. This slice adds the definition records, a `DefinitionValidator` that collects every §4.1 problem and detects cycles with Kahn's algorithm, the `WorkflowDefinitionRepository` port with an in-memory `putIfAbsent` implementation, a thin application service, and `POST /workflows`. `priority` is required (D-029, which supersedes D-026 after this research was first reviewed), so the validator also reports `PRIORITY_REQUIRED`, a detail code the code does not have yet. An interview with the human settled most open questions (D-030 to D-035) and added `GET /workflows/{workflowName}` to the slice. Two questions are still open, see the end of this file.
+Slice 00 left a walking skeleton: the error model (`ErrorCode`, `DetailCode`, `ErrorDetail`, `DomainException`), the standard error body and `GlobalErrorHandler`, plus empty `application/` and `persistence/` packages. Nothing about workflows exists yet. This slice adds the definition records, a `DefinitionValidator` that collects every §4.1 problem and detects cycles with Kahn's algorithm, the `WorkflowDefinitionRepository` port with an in-memory `putIfAbsent` implementation, a thin application service, and `POST /workflows`. `priority` is required (D-029, which supersedes D-026 after this research was first reviewed), so the validator also reports `PRIORITY_REQUIRED`, a detail code the code does not have yet. An interview with the human settled most open questions (D-030 to D-036) and added `GET /workflows/{workflowName}` to the slice. One question is still open, see the end of this file.
 
 ## Relevant rules
 - spec §1: glossary. Use "workflow definition", "step definition", `stepId`, `priority`, `maxAttempts`, `dependencies` in names.
@@ -41,6 +41,7 @@ Slice 00 left a walking skeleton: the error model (`ErrorCode`, `DetailCode`, `E
 - D-033: `GET /workflows/{workflowName}` and the `Location` header.
 - D-034: draft records go into the validator; dependencies keep request order.
 - D-035: unknown JSON fields are `MALFORMED_REQUEST`.
+- D-036: `.` and `..` are rejected as names and step ids.
 - D-028 (from slice 00): §4.1 codes live in `DetailCode`; top-level codes in `ErrorCode`.
 - AGENTS.md: `domain` has no Spring imports; `api` never calls `persistence`; repository interfaces live in `domain`, implementations in `persistence`; errors are `DomainException` with an `ErrorCode`; immutable records and unmodifiable collections.
 
@@ -94,7 +95,7 @@ No state-machine rules apply: this slice creates no runs or step states.
 - T-24 (A): Register the same name twice → second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005)
 - T-25 (C): 20 threads `POST /workflows` with the same name at once → exactly one 201, the rest 409
 - T-26 (U): Diamond a→b, a→c, b→d, c→d → valid (no false cycle)
-- T-27 (U): `/`, `\`, a space (inner or leading) or an accented letter in `workflowName` or `stepId`; a blank value; all allowed characters → `INVALID_CHARACTER`; blank gets only its `..._REQUIRED` code; accepted unchanged (D-032)
+- T-27 (U): `/`, `\`, a space (inner or leading) or an accented letter in `workflowName` or `stepId`; exactly `.` or `..`; a blank value; all allowed characters, including `v1.2` → `INVALID_CHARACTER`; blank gets only its `..._REQUIRED` code; accepted unchanged (D-032, D-036)
 - T-28 (A): `priority` or `maxAttempts` as `"10"`, `1.5`; `stepId` or a dependency as `123`; an unknown field at the top level; a misspelled `dependecies` in a step → 400 `MALFORMED_REQUEST`, nothing stored (D-030, D-035)
 - T-29 (A): `GET /workflows/{workflowName}`: registered; unknown → 200, same body as the 201; 404 `WORKFLOW_NOT_FOUND` (D-033)
 
@@ -111,7 +112,6 @@ No state-machine rules apply: this slice creates no runs or step states.
    | D. A list of small rule classes inside the validator | Specification / Strategy | Open/closed: add a rule without editing others | Doesn't answer who may build a definition, so it only complements A to C. AGENTS.md (YAGNI) warns against generic frameworks |
 
    Current leaning: **A**, with each rule as a private method in the validator. ArchUnit 1.5.1 has the needed API (`constructors()…should().onlyBeCalled().byClassesThat()`, checked in the jar). `ArchitectureTest` already excludes test classes, so tests could still build definitions directly. To settle before or during `/plan-slice`.
-2. **OPEN: the names `.` and `..`.** They pass the D-032 character rule, but many HTTP clients collapse them in URLs (`/workflows/..` becomes `/`), so such a workflow may be unreachable.
 
 ### Risks for the plan
 - **Strict JSON (D-030) needs two kinds of configuration.** Tested with the project's Jackson 3.1.8:
@@ -129,7 +129,7 @@ No state-machine rules apply: this slice creates no runs or step states.
 ### Resolved
 - The design §5 conflict about `priority` and the T-16 scope question: D-029.
 - Null steps and dependencies, limit scope, how errors combine, `details` format: D-031.
-- Spaces and special characters in names: D-032.
+- Spaces and special characters in names: D-032. The names `.` and `..`: D-036.
 - Unknown JSON fields: D-035.
 - `Location` header: D-033, which also adds the GET endpoint.
 - Validator input type and dependency order: D-034.

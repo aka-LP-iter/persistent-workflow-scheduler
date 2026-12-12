@@ -244,3 +244,10 @@ Format:
 - Context: Jackson 3 ignores unknown fields by default. A misspelled `dependecies` would register a step with no dependencies, and that step would run too early.
 - Decision: A request body with a field the API does not define is `400 MALFORMED_REQUEST`, at any level of the body and on every endpoint. Clients cannot send extra fields. Listed in the README as an assumption.
 - Affects: spec.md §4.2, design.md §6, test-plan.md T-28, slices.md (01-register)
+
+## D-036: The names `.` and `..` are rejected
+- Status: Active
+- Made in: 01-register (research interview)
+- Context: Both pass the character rule in D-032, but many HTTP clients collapse them in URLs (`/workflows/..` becomes `/`), so the workflow or step may be unreachable.
+- Decision: A `workflowName` or `stepId` that is exactly `.` or `..` is `INVALID_CHARACTER`. Dots inside a longer value, such as `v1.2`, stay allowed. This extends D-032, which stays active.
+- Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-27, slices.md (01-register)
