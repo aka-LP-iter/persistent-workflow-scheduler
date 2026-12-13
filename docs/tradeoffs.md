@@ -47,6 +47,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-038 Unknown fields rejected only when registering | A mismatched id in a run request body is ignored | Deploy servers before clients when adding definition fields |
 | D-039 Size limits, no maximum for `maxCount` or `maxAttempts` | One worker can take every runnable step. A high `maxAttempts` can repeat a failing step for long | Configurable claim cap per worker, and retry backoff |
 | D-040 At most 100 details | Very broken requests need several rounds | No change needed |
+| D-046 Messages don't repeat client values | Less specific messages, so clients must read `field` | No change needed. A UI can highlight fields from the paths |
 
 ## Running steps
 | Decision | Trade-off | In production |

@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/01-register/research.md
 git_commit: e288cf1
 date: 2026-12-13
-status: draft
+status: approved
 ---
 
 # Plan: 01-register (register workflow definition)
@@ -71,10 +71,11 @@ A refactor. Response bodies do not change.
 - `domain/ValidationProblems.java` (package-private): collects `ErrorDetail`s in the order added and builds the `DomainException`. Message: `Workflow definition has 1 problem` / `Workflow definition has 3 problems`.
 - `domain/DefinitionValidator.java`: `WorkflowDefinition validate(WorkflowDefinitionDraft draft)`.
   - A `null` step is replaced by an all-`null` `StepDefinitionDraft` first, so the rules need no special case (D-031).
-  - Order: `workflowName`, `steps`, then each step: `stepId`, `priority`, `maxAttempts` (P-1 below).
+  - Order: `workflowName`, `steps`, then each step: `stepId`, `priority`, `maxAttempts` (D-046).
   - A blank name or id gets only its `..._REQUIRED` code.
   - Character rule: the whole value matches `[A-Za-z0-9._ -]+`, does not start or end with a space, and is not `.` or `..`. Do not use one regex with a repeated group for the inner spaces: Java matches those recursively, and a very long value can overflow the stack.
-  - `DUPLICATE_STEP_ID` uses a `HashSet` of the ids seen so far.
+  - `DUPLICATE_STEP_ID` uses a `HashSet` of the ids seen so far, and is reported from the second occurrence on (D-046).
+  - Messages are fixed texts that never repeat a client value (D-046).
 
 **Tests first**
 - `domain/DefinitionValidatorTest`: T-11, T-12, T-13, T-14 (duplicate only), T-15, T-16 (unit part), T-22, T-27. Each asserts the code and the `field`.
@@ -95,12 +96,12 @@ noClasses().that().doNotHaveFullyQualifiedName(DefinitionValidator.class.getName
 **Changes**
 - `domain/CycleDetector.java`: `List<String> findStepsInOrBehindCycle(Map<String, Set<String>> dependenciesByStepId)`. Kahn's algorithm, O(V + E), returning leftover ids in the map's iteration order. It knows nothing about drafts or error codes. Precondition: every dependency is a key of the map, and no step lists itself.
 - `domain/DefinitionValidator.java`:
-  - First pass collects all non-blank `stepId`s. A dependency on an id that appears later in the list must not be reported as unknown.
+  - First pass collects all non-blank `stepId`s, including ones with a bad character or over the length limit (D-046). A dependency on an id that appears later in the list must not be reported as unknown.
   - Per step, after `maxAttempts`: walk the dependencies once, skipping entries already seen in this step. Use a `HashSet`, which allows `null`. `null`, blank or not a known id → `UNKNOWN_DEPENDENCY`. Equal to its own `stepId` → `SELF_DEPENDENCY`. `field` is the index of the first occurrence.
   - After all steps: unless there was a `DUPLICATE_STEP_ID`, build a `LinkedHashMap` graph of known, non-self edges and call `CycleDetector`. Steps without an id are left out. Leftover steps → one `DEPENDENCY_CYCLE` with no `field`, and a message that lists them in request order.
 
 **Tests first**
-- `domain/DefinitionValidatorTest`: T-14 (duplicate plus a cycle), T-17, T-18, T-19, T-20 (unit part: exact codes, order and `field` paths), T-21 (order checked with `containsExactly`), T-26.
+- `domain/DefinitionValidatorTest`: T-14 (duplicate plus a cycle), T-17 (including a badly named step), T-18, T-19, T-20 (unit part: exact codes, order and `field` paths), T-21 (order checked with `containsExactly`), T-26.
 - Supporting cases: a dependency on a step defined later is valid; a cycle is still reported next to an unrelated field problem.
 
 **Success criteria**
@@ -116,6 +117,7 @@ noClasses().that().doNotHaveFullyQualifiedName(DefinitionValidator.class.getName
 - `domain/DefinitionValidatorTest`: T-23, one test per case in the row:
   - exactly at each limit is accepted (1,000 steps, 1,000 distinct dependencies, 128 characters); one over is rejected
   - a limit problem plus another problem gives both
+  - a very long `stepId` with several problems: no message repeats it (D-046)
   - 1,001 entries with at most 1,000 distinct are accepted
   - 40 `null` steps give 120 problems: exactly 100 details, and `120` in the message
 
@@ -129,7 +131,7 @@ noClasses().that().doNotHaveFullyQualifiedName(DefinitionValidator.class.getName
 - `persistence/InMemoryWorkflowDefinitionRepository.java`: `@Repository`, `ConcurrentHashMap`, `putIfAbsent(...) == null`.
 - `application/WorkflowService.java`: `@Service`, repository injected through the constructor. It creates its own `DefinitionValidator`, which is pure and has one implementation, so no bean configuration is needed.
   - `register(draft)`: validate, then `saveIfAbsent`, then `409` on `false`. An invalid definition is a 400 even if its name is taken.
-  - `getWorkflow(workflowName)`: the definition, or `404`.
+  - `getWorkflow(workflowName)`: the definition, or `404`. The message does not repeat the name (D-046).
 - `api/RegisterWorkflowRequest.java`: record with nested `Step`, boxed `Integer` fields and nullable lists. `toDraft()` keeps `null` elements (`stream().map(...).toList()` allows them).
 - `api/WorkflowResponse.java`: record with nested `Step`, built from a `WorkflowDefinition`.
 - `api/WorkflowController.java`:
@@ -179,17 +181,7 @@ JsonMapperBuilderCustomizer rejectNonStringsForTextFields() {   // org.springfra
 - [ ] The spec §6 example is still accepted (T-10)
 
 ## Decisions needed or made
-One entry needs approval. D-031 and D-040 leave these points open, and clients can see all of them.
-
-**Proposed D-046: Details of how definition problems are reported** (extends D-031 and D-040)
-- **P-1, order within a step:** `stepId`, `priority`, `maxAttempts`, `dependencies`. For one value: required, else character then length, then duplicate. For `dependencies`: the limit first, then entries by position. Workflow level: `workflowName`, then `steps`.
-- **P-2, duplicates:** `DUPLICATE_STEP_ID` is reported on the second and each later occurrence, not on the first.
-- **P-3, messages:** they never repeat a client value. `field` already locates the problem. The one exception is the cycle message, which lists each step id once (design §5). Otherwise a 900 KB `stepId` repeated in 100 messages gives a 90 MB response, which is what D-040 set out to prevent. `404 WORKFLOW_NOT_FOUND` does not repeat the name from the URL either. The `409` may, because that name has passed validation.
-- **P-4, dependencies on a badly named step:** if a step's id has a bad character or is too long, steps that depend on it do not also get `UNKNOWN_DEPENDENCY`. One mistake gives one problem.
-- **Trade-off:** messages are less specific, so clients must read `field`.
-- **In production:** no change needed. Responses stay bounded, and a UI can highlight fields from the paths.
-- **Affects:** spec.md §4.1, design.md §5, test-plan.md T-14, T-20 and T-23, tradeoffs.md.
-- **Recommendation:** approve. If approved, the entry and its doc updates are committed before phase 2.
+**D-046: Details of how definition problems are reported.** Approved by the human on 2026-12-13, together with this plan. The entry is in decisions.md, and the docs it affects are updated. It covers the order within a step, which duplicate is reported, messages that do not repeat client values, and dependencies on a badly named step.
 
 Plan choices that need no decision entry, because behaviour does not change:
 - `ErrorCode` values are added in the phase that first uses them.

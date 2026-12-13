@@ -19,16 +19,16 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-11 | U | `workflowName` missing; blank `"  "` | `WORKFLOW_NAME_REQUIRED` |
 | T-12 | U | `steps` missing; `[]` | `EMPTY_STEPS` (D-009) |
 | T-13 | U | `stepId` missing; blank; `null` element in `steps` | `STEP_ID_REQUIRED`; the `null` element also gets `PRIORITY_REQUIRED` and `INVALID_MAX_ATTEMPTS` (D-031) |
-| T-14 | U | Two steps with the same `stepId`; the same plus a cycle | `DUPLICATE_STEP_ID`; no `DEPENDENCY_CYCLE` (D-031) |
+| T-14 | U | Two steps with the same `stepId`; the same plus a cycle | `DUPLICATE_STEP_ID` on the second occurrence only (D-046); no `DEPENDENCY_CYCLE` (D-031) |
 | T-15 | U | `maxAttempts` 0; -1; missing | `INVALID_MAX_ATTEMPTS` |
 | T-16 | U+A | `priority` missing; `null` | `PRIORITY_REQUIRED` in `details`, 400 `INVALID_WORKFLOW_DEFINITION`, nothing stored (D-029) |
-| T-17 | U | Dependency on a step not in the definition; `null` or blank entry; the same unknown entry twice | `UNKNOWN_DEPENDENCY`; the repeated entry is reported once (D-031) |
+| T-17 | U | Dependency on a step not in the definition; `null` or blank entry; the same unknown entry twice; on a step whose id has a bad character | `UNKNOWN_DEPENDENCY`; the repeated entry is reported once (D-031); the badly named step gives no `UNKNOWN_DEPENDENCY` (D-046) |
 | T-18 | U | Step depends on itself | `SELF_DEPENDENCY` only, not also `DEPENDENCY_CYCLE` |
 | T-19 | U | Cycles: a↔b; a→b→c→a; a cycle not reachable from any root | `DEPENDENCY_CYCLE` |
-| T-20 | U+A | Definition with three different problems | all three in `details`, in request order with indexed `field` paths (D-031), 400 `INVALID_WORKFLOW_DEFINITION` |
+| T-20 | U+A | Definition with three different problems | all three in `details`, in request order with indexed `field` paths (D-031, D-046), 400 `INVALID_WORKFLOW_DEFINITION` |
 | T-21 | U | Step lists the same dependency twice | accepted; stored once, in order of first occurrence (D-014, D-034) |
 | T-22 | U | Negative priority | accepted (D-013) |
-| T-23 | U | 1,001 steps; 1,001 distinct dependencies on one step; 129-char id or name; a limit exceeded plus another problem; 1,001 entries with 1,000 or fewer distinct; more than 100 problems | `LIMIT_EXCEEDED`, one per violation (D-039); the other problem is reported too; no `LIMIT_EXCEEDED` for the 1,001 entries (D-031); exactly 100 details and the total in `message` (D-040) |
+| T-23 | U | 1,001 steps; 1,001 distinct dependencies on one step; 129-char id or name; a very long `stepId` with several problems; a limit exceeded plus another problem; 1,001 entries with 1,000 or fewer distinct; more than 100 problems | `LIMIT_EXCEEDED`, one per violation (D-039); no message repeats the long `stepId` (D-046); the other problem is reported too; no `LIMIT_EXCEEDED` for the 1,001 entries (D-031); exactly 100 details and the total in `message` (D-040) |
 | T-24 | A | Register the same name twice | second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005) |
 | T-25 | C | 20 threads `POST /workflows` with the same name at once | exactly one 201, the rest 409 |
 | T-26 | U | Diamond a→b, a→c, b→d, c→d | valid (no false cycle) |

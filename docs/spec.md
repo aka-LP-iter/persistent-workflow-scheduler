@@ -146,11 +146,15 @@ Response `200 OK`:
 | `DEPENDENCY_CYCLE` | the graph has a cycle (self-dependencies are reported only as `SELF_DEPENDENCY`, unknown dependencies are ignored for cycle detection) |
 | `LIMIT_EXCEEDED` | a size limit from D-039 is exceeded |
 
-How problems are reported (D-031):
+How problems are reported (D-031, D-046):
 - A `null` element in `steps` is treated as an empty step.
 - One detail per violation. The same bad dependency repeated within one step is reported once, at its first position.
 - `field` is an indexed path, e.g. `steps[2].maxAttempts` or `steps[2].dependencies[0]`. It is omitted for `DEPENDENCY_CYCLE`.
-- Order: workflow-level problems, then each step in request order, then the cycle.
+- Order: workflow-level problems (`workflowName`, then `steps`), then each step in request order, then the cycle.
+- Order within a step: `stepId`, `priority`, `maxAttempts`, `dependencies`. For one value: required, else character then length, then duplicate. For `dependencies`: the limit, then entries by position.
+- `DUPLICATE_STEP_ID` is reported on the second and each later occurrence, not on the first.
+- A dependency on a step whose id has a bad character or is too long is not also `UNKNOWN_DEPENDENCY`.
+- Messages never repeat a client value; `field` locates the problem. Only the `DEPENDENCY_CYCLE` message lists step ids, each once.
 - Exceeding a limit does not stop the other checks.
 - At most 100 details are returned. `message` states the total (D-040).
 - Cycle detection is skipped when there is any `DUPLICATE_STEP_ID`.

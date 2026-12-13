@@ -335,3 +335,16 @@ Format:
 - Trade-off: One more error code than the exercise lists.
 - In production: Structured JSON logging does the escaping. With authentication, `workerId` comes from the worker's identity.
 - Affects: spec.md §2.2 to §2.4, §4.2 and NFR-14, test-plan.md T-33, T-47, T-73 and T-106, slices.md (02 to 04), tradeoffs.md
+
+## D-046: Details of how definition problems are reported
+- Status: Active
+- Made in: 01-register (plan)
+- Context: Extends D-031 and D-040, which leave open the order within a step, which duplicate is reported, and what messages may contain. A message that repeats a client value is also a size risk: a 900 KB `stepId` repeated in 100 messages would give a response of about 90 MB.
+- Decision:
+  - Within a step, problems are ordered `stepId`, `priority`, `maxAttempts`, `dependencies`. For one value: required, else character then length, then duplicate. For `dependencies`: the limit first, then entries by position. Workflow-level problems are ordered `workflowName`, then `steps`.
+  - `DUPLICATE_STEP_ID` is reported on the second and each later occurrence, not on the first.
+  - Messages never repeat a client value, because `field` locates the problem. The one exception is the `DEPENDENCY_CYCLE` message, which lists each remaining step id once. The `WORKFLOW_NOT_FOUND` message does not repeat the name from the URL. The `WORKFLOW_ALREADY_EXISTS` message may, because that name has passed validation.
+  - If a step's id has a bad character or is too long, steps that depend on it do not also get `UNKNOWN_DEPENDENCY`.
+- Trade-off: Messages are less specific, so clients must read `field`.
+- In production: No change needed. Responses stay bounded, and a UI can highlight fields from the paths.
+- Affects: spec.md §4.1, design.md §5, test-plan.md T-14, T-17, T-20 and T-23, slices.md (01-register), tradeoffs.md

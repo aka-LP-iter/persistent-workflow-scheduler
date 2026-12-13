@@ -3,8 +3,8 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Before phase 2
-- [ ] Human approved or changed proposed D-046 (plan.md, "Decisions needed or made")
-- [ ] If approved: D-046 and the docs it affects committed: `<hash>`
+- [x] Plan and D-046 approved by the human on 2026-12-13
+- [x] D-046 and the docs it affects committed (commit `slice-01: plan approved, D-046 ...`)
 
 ## Phase 1: Split the error codes (D-041)
 - [ ] Tests written: `GlobalErrorHandlerTest` covers both enums (supporting). T-03 and T-04 unchanged
