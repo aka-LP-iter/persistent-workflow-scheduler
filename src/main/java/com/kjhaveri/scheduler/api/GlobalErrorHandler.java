@@ -31,6 +31,8 @@ public class GlobalErrorHandler {
     /** The single error code → HTTP status table. Every ErrorCode and ApiErrorCode must have an entry. */
     private static final Map<Enum<?>, HttpStatus> STATUS_BY_CODE = Map.ofEntries(
             entry(ErrorCode.INVALID_WORKFLOW_DEFINITION, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.WORKFLOW_ALREADY_EXISTS, HttpStatus.CONFLICT),
+            entry(ErrorCode.WORKFLOW_NOT_FOUND, HttpStatus.NOT_FOUND),
 
             entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),

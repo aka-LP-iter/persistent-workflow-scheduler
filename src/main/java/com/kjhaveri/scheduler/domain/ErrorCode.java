@@ -7,5 +7,7 @@ package com.kjhaveri.scheduler.domain;
  * codes such as METHOD_NOT_ALLOWED belong in the api layer (D-041).
  */
 public enum ErrorCode {
-    INVALID_WORKFLOW_DEFINITION
+    INVALID_WORKFLOW_DEFINITION,
+    WORKFLOW_ALREADY_EXISTS,
+    WORKFLOW_NOT_FOUND
 }

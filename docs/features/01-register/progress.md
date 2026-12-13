@@ -29,15 +29,15 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-23
 - [x] Code written
 - [x] `./mvnw test` green (72 tests)
-- [x] Committed: `<hash>`
+- [x] Committed: `e532634`
 
 ## Phase 5: Storage, service and endpoints
-- [ ] Tests written: T-10, T-16 (API), T-20 (API), T-24, T-25, T-29
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] T-25 green 3 times in a row
-- [ ] Running app checked with `curl`: register, then read back
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-10, T-16 (API), T-20 (API), T-24, T-25, T-29
+- [x] Code written
+- [x] `./mvnw test` green (81 tests)
+- [x] T-25 green 3 times in a row
+- [x] Running app checked with `curl`: register, then read back
+- [x] Committed: `<hash>`
 
 ## Phase 6: Strict JSON (D-030, D-038)
 - [ ] Tests written: T-28, T-03 (new message)
