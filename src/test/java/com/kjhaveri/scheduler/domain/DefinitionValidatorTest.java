@@ -10,12 +10,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Arrays;
 import java.util.List;
 
+import static com.kjhaveri.scheduler.domain.DetailCode.DEPENDENCY_CYCLE;
 import static com.kjhaveri.scheduler.domain.DetailCode.DUPLICATE_STEP_ID;
 import static com.kjhaveri.scheduler.domain.DetailCode.EMPTY_STEPS;
 import static com.kjhaveri.scheduler.domain.DetailCode.INVALID_CHARACTER;
 import static com.kjhaveri.scheduler.domain.DetailCode.INVALID_MAX_ATTEMPTS;
 import static com.kjhaveri.scheduler.domain.DetailCode.PRIORITY_REQUIRED;
+import static com.kjhaveri.scheduler.domain.DetailCode.SELF_DEPENDENCY;
 import static com.kjhaveri.scheduler.domain.DetailCode.STEP_ID_REQUIRED;
+import static com.kjhaveri.scheduler.domain.DetailCode.UNKNOWN_DEPENDENCY;
 import static com.kjhaveri.scheduler.domain.DetailCode.WORKFLOW_NAME_REQUIRED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -112,6 +115,117 @@ class DefinitionValidatorTest {
 
         assertThat(definition.workflowName()).isEqualTo(value);
         assertThat(definition.steps()).extracting(StepDefinition::stepId).containsExactly(value);
+    }
+
+    // --- Dependencies ---
+
+    @Test
+    @DisplayName("T-17 dependency on a step not in the definition is UNKNOWN_DEPENDENCY")
+    void unknownDependency() {
+        assertProblems(workflow(step("a"), step("b", "a", "ghost")),
+                tuple(UNKNOWN_DEPENDENCY, "steps[1].dependencies[1]"));
+    }
+
+    @Test
+    @DisplayName("T-17 null and blank dependencies are UNKNOWN_DEPENDENCY, even next to a step without an id")
+    void nullAndBlankDependencies() {
+        assertProblems(workflow(step("a", null, " ")),
+                tuple(UNKNOWN_DEPENDENCY, "steps[0].dependencies[0]"),
+                tuple(UNKNOWN_DEPENDENCY, "steps[0].dependencies[1]"));
+        assertProblems(workflow(step(" "), step("a", " ")),
+                tuple(STEP_ID_REQUIRED, "steps[0].stepId"),
+                tuple(UNKNOWN_DEPENDENCY, "steps[1].dependencies[0]"));
+    }
+
+    @Test
+    @DisplayName("T-17 the same bad dependency repeated in one step is reported once, at its first position")
+    void repeatedUnknownDependency() {
+        assertProblems(workflow(step("a"), step("b", "a", "ghost", "ghost", null, null)),
+                tuple(UNKNOWN_DEPENDENCY, "steps[1].dependencies[1]"),
+                tuple(UNKNOWN_DEPENDENCY, "steps[1].dependencies[3]"));
+    }
+
+    @Test
+    @DisplayName("T-17 dependency on a step whose id has a bad character is not also UNKNOWN_DEPENDENCY")
+    void dependencyOnBadlyNamedStep() {
+        assertProblems(workflow(step("a/b"), step("c", "a/b")),
+                tuple(INVALID_CHARACTER, "steps[0].stepId"));
+    }
+
+    @Test
+    @DisplayName("T-18 a step that depends on itself is SELF_DEPENDENCY only, reported once")
+    void selfDependency() {
+        assertProblems(workflow(step("a", "a")), tuple(SELF_DEPENDENCY, "steps[0].dependencies[0]"));
+        assertProblems(workflow(step("a"), step("b", "a", "b", "b")),
+                tuple(SELF_DEPENDENCY, "steps[1].dependencies[1]"));
+    }
+
+    @Test
+    @DisplayName("T-21 duplicate dependencies are stored once, in order of first occurrence")
+    void duplicateDependencies() {
+        WorkflowDefinition definition = validator.validate(
+                workflow(step("a"), step("b"), step("c"), step("d", "c", "a", "c", "b", "a")));
+
+        assertThat(definition.steps().get(3).dependencies()).containsExactly("c", "a", "b");
+    }
+
+    @Test
+    @DisplayName("a dependency on a step listed later is valid")
+    void dependencyOnLaterStep() {
+        assertThat(validator.validate(workflow(step("a", "b"), step("b"))).steps()).hasSize(2);
+    }
+
+    // --- Cycles ---
+
+    @Test
+    @DisplayName("T-14 duplicate stepId plus a cycle reports no DEPENDENCY_CYCLE")
+    void duplicateStepIdSkipsCycleDetection() {
+        assertProblems(workflow(step("a", "b"), step("b", "a"), step("a")),
+                tuple(DUPLICATE_STEP_ID, "steps[2].stepId"));
+    }
+
+    @Test
+    @DisplayName("T-19 cycles of two and three steps are DEPENDENCY_CYCLE")
+    void simpleCycles() {
+        assertProblems(workflow(step("a", "b"), step("b", "a")), tuple(DEPENDENCY_CYCLE, null));
+        assertProblems(workflow(step("a", "c"), step("b", "a"), step("c", "b")), tuple(DEPENDENCY_CYCLE, null));
+    }
+
+    @Test
+    @DisplayName("T-19 a cycle not reachable from any root is found, and the message lists the steps in or behind it")
+    void unreachableCycle() {
+        WorkflowDefinitionDraft draft = workflow(
+                step("root"), step("leaf", "root"), step("y", "x"), step("x", "y"), step("behind", "x"));
+
+        assertProblems(draft, tuple(DEPENDENCY_CYCLE, null));
+        assertThat(rejectionOf(draft).details().getFirst().message()).endsWith(": y, x, behind");
+    }
+
+    @Test
+    @DisplayName("T-26 a diamond is not a cycle")
+    void diamond() {
+        WorkflowDefinition definition = validator.validate(
+                workflow(step("a"), step("b", "a"), step("c", "a"), step("d", "b", "c")));
+
+        assertThat(definition.steps()).hasSize(4);
+    }
+
+    // --- Several problems ---
+
+    @Test
+    @DisplayName("T-20 different problems are all reported, in request order, with the cycle last")
+    void severalProblems() {
+        assertProblems(new WorkflowDefinitionDraft(null, List.of(
+                        step("a", "b"),
+                        new StepDefinitionDraft("b", null, 0, List.of("ghost", "a", "b")),
+                        step("a b/"))),
+                tuple(WORKFLOW_NAME_REQUIRED, "workflowName"),
+                tuple(PRIORITY_REQUIRED, "steps[1].priority"),
+                tuple(INVALID_MAX_ATTEMPTS, "steps[1].maxAttempts"),
+                tuple(UNKNOWN_DEPENDENCY, "steps[1].dependencies[0]"),
+                tuple(SELF_DEPENDENCY, "steps[1].dependencies[2]"),
+                tuple(INVALID_CHARACTER, "steps[2].stepId"),
+                tuple(DEPENDENCY_CYCLE, null));
     }
 
     // --- Result ---

@@ -17,13 +17,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written
 - [x] T-09 checked against a deliberate `new` and a deliberate `::new` (not committed)
 - [x] `./mvnw test` green (52 tests)
-- [x] Committed: `<hash>`
+- [x] Committed: `5bfe9be`
 
 ## Phase 3: Dependency rules and cycles
-- [ ] Tests written: T-14 (plus a cycle), T-17, T-18, T-19, T-20 (unit), T-21, T-26
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-14 (plus a cycle), T-17, T-18, T-19, T-20 (unit), T-21, T-26
+- [x] Code written
+- [x] `./mvnw test` green (64 tests)
+- [x] Committed: `<hash>`
 
 ## Phase 4: Size limits and the cap on details
 - [ ] Tests written: T-23

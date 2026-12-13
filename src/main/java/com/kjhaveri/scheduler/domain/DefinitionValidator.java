@@ -1,8 +1,10 @@
 package com.kjhaveri.scheduler.domain;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -18,6 +20,8 @@ public final class DefinitionValidator {
 
     private static final StepDefinitionDraft EMPTY_STEP = new StepDefinitionDraft(null, null, null, null);
 
+    private final CycleDetector cycleDetector = new CycleDetector();
+
     /** @throws DomainException with {@link ErrorCode#INVALID_WORKFLOW_DEFINITION} if the draft has any problem */
     public WorkflowDefinition validate(WorkflowDefinitionDraft draft) {
         List<StepDefinitionDraft> steps = withoutNulls(draft.steps());
@@ -25,7 +29,9 @@ public final class DefinitionValidator {
 
         checkWorkflowName(draft.workflowName(), problems);
         checkStepCount(steps, problems);
-        checkSteps(steps, problems);
+        Set<String> allStepIds = presentStepIds(steps);
+        checkSteps(steps, allStepIds, problems);
+        checkCycles(steps, allStepIds, problems);
 
         if (!problems.isEmpty()) {
             throw problems.toException();
@@ -54,7 +60,8 @@ public final class DefinitionValidator {
         }
     }
 
-    private static void checkSteps(List<StepDefinitionDraft> steps, ValidationProblems problems) {
+    private static void checkSteps(
+            List<StepDefinitionDraft> steps, Set<String> allStepIds, ValidationProblems problems) {
         Set<String> seenStepIds = new HashSet<>();
         for (int i = 0; i < steps.size(); i++) {
             StepDefinitionDraft step = steps.get(i);
@@ -66,6 +73,7 @@ public final class DefinitionValidator {
             if (step.maxAttempts() == null || step.maxAttempts() < 1) {
                 problems.add(DetailCode.INVALID_MAX_ATTEMPTS, "maxAttempts must be at least 1", path + ".maxAttempts");
             }
+            checkDependencies(step, path + ".dependencies", allStepIds, problems);
         }
     }
 
@@ -87,6 +95,57 @@ public final class DefinitionValidator {
                     "Only letters, digits, '.', '-', '_' and inner spaces are allowed, and not exactly '.' or '..'",
                     field);
         }
+    }
+
+    private static void checkDependencies(
+            StepDefinitionDraft step, String field, Set<String> allStepIds, ValidationProblems problems) {
+        List<String> dependencies = dependenciesOf(step);
+        Set<String> seenDependencies = new HashSet<>();
+        for (int i = 0; i < dependencies.size(); i++) {
+            String dependency = dependencies.get(i);
+            if (!seenDependencies.add(dependency)) {
+                continue;
+            }
+            // Missing ids are never in allStepIds, so a null or blank entry is unknown too.
+            if (!allStepIds.contains(dependency)) {
+                problems.add(DetailCode.UNKNOWN_DEPENDENCY, "No step has this stepId", field + "[" + i + "]");
+            } else if (dependency.equals(step.stepId())) {
+                problems.add(DetailCode.SELF_DEPENDENCY, "A step cannot depend on itself", field + "[" + i + "]");
+            }
+        }
+    }
+
+    /** Skipped when a stepId is duplicated, because the graph is then ambiguous (D-031). */
+    private void checkCycles(
+            List<StepDefinitionDraft> steps, Set<String> allStepIds, ValidationProblems problems) {
+        Map<String, Set<String>> dependenciesByStepId = new LinkedHashMap<>();
+        for (StepDefinitionDraft step : steps) {
+            if (isMissing(step.stepId())) {
+                continue;
+            }
+            Set<String> knownDependencies = new HashSet<>(dependenciesOf(step));
+            knownDependencies.removeIf(id -> !allStepIds.contains(id) || id.equals(step.stepId()));
+            if (dependenciesByStepId.put(step.stepId(), knownDependencies) != null) {
+                return;
+            }
+        }
+        List<String> remaining = cycleDetector.findStepsInOrBehindCycle(dependenciesByStepId);
+        if (!remaining.isEmpty()) {
+            // The one message that repeats client values; each id appears once (D-046).
+            problems.add(DetailCode.DEPENDENCY_CYCLE,
+                    "These steps are in or behind a dependency cycle: " + String.join(", ", remaining), null);
+        }
+    }
+
+    /** Includes ids that break the character or length rule, so one mistake gives one problem (D-046). */
+    private static Set<String> presentStepIds(List<StepDefinitionDraft> steps) {
+        Set<String> stepIds = new HashSet<>();
+        for (StepDefinitionDraft step : steps) {
+            if (!isMissing(step.stepId())) {
+                stepIds.add(step.stepId());
+            }
+        }
+        return stepIds;
     }
 
     private static boolean hasAllowedCharacters(String value) {
