@@ -8,6 +8,7 @@ Use these terms in code and docs.
 | Term | Meaning |
 |---|---|
 | **Workflow definition** | A named set of steps and the dependencies between them. Registered once. |
+| **Draft** | A workflow definition as the client sent it, not yet validated. The validator turns a valid draft into a workflow definition. |
 | **Step definition** | One step in a definition: `stepId`, `priority`, `maxAttempts`, `dependencies`. |
 | **Run** | One execution of a workflow definition, started by a client with a `requestId`. Holds a snapshot of the definition it started with. |
 | **Step state** | The live state of one step inside one run: status, attempt count, last worker. |
@@ -23,7 +24,9 @@ All requests and responses are JSON. Error body for every error (D-008):
 ```json
 { "code": "ERROR_CODE", "message": "Human readable message", "details": [ { "code": "...", "message": "...", "field": "..." } ] }
 ```
-`details` is present only for definition validation, where all errors are returned together.
+`details` is present only for definition validation, where errors are returned together (first 100, D-040).
+
+Only `POST /workflows` rejects unknown fields. Other endpoints ignore them, and an id in the URL wins over one in the body (D-038).
 
 ### 2.1 Register workflow definition: `POST /workflows`
 Request:
@@ -36,12 +39,12 @@ Request:
 }
 ```
 - `priority`: any integer, negative allowed (D-013). Higher runs first. Required: missing or `null` is `PRIORITY_REQUIRED`, with no default (D-029). It only orders steps that are runnable at the same time; dependencies alone guarantee correct sequencing.
-- `workflowName`, `stepId`: only ASCII letters, digits, `.`, `-` and `_` (D-032), and not exactly `.` or `..` (D-036). Never trimmed or changed.
+- `workflowName`, `stepId`: ASCII letters, digits, `.`, `-`, `_`, and spaces between other characters. Not exactly `.` or `..`. Never trimmed or changed (D-037).
 - `dependencies`: list of `stepId`s. Duplicate entries are treated as one (D-014). Missing or null means none.
 
 Responses (D-024):
-- `201 Created`: the stored definition (steps in request order; dependencies de-duplicated, in order of first occurrence, D-034), with a `Location: /workflows/{workflowName}` header (D-033).
-- `400`: validation failed. `code` = `INVALID_WORKFLOW_DEFINITION`, `details` lists every problem found (section 4.1).
+- `201 Created`: the stored definition (steps in request order; dependencies de-duplicated, in order of first occurrence, D-034), with a URL-encoded `Location: /workflows/{workflowName}` header (D-033, D-037).
+- `400`: validation failed. `code` = `INVALID_WORKFLOW_DEFINITION`, `details` lists the problems found, at most 100, and `message` states the total (section 4.1, D-040).
 - `409 WORKFLOW_ALREADY_EXISTS`: a definition with this name exists (D-005).
 
 ### 2.2 Start run: `POST /workflows/{workflowName}/runs`
@@ -53,7 +56,7 @@ Behaviour:
 
 Responses:
 - `201 Created` for a new run, `200 OK` for an idempotent repeat. Body: `{ "runId": "run-1", "workflowName": "model-publish", "runStatus": "running" }`
-- `400 REQUEST_ID_REQUIRED`: blank or missing `requestId`.
+- `400 REQUEST_ID_REQUIRED`: blank or missing `requestId`. `400 ID_TOO_LONG`: over 128 characters (D-045).
 - `404 WORKFLOW_NOT_FOUND`.
 
 ### 2.3 Claim runnable steps: `POST /runs/{runId}/claims`
@@ -68,7 +71,7 @@ Behaviour:
 
 Responses:
 - `200 OK`: `[ { "stepId": "load-model", "attemptNumber": 1 } ]`
-- `400 WORKER_ID_REQUIRED`, `400 INVALID_MAX_COUNT` (`maxCount` < 1 or > 100, D-021).
+- `400 WORKER_ID_REQUIRED`, `400 ID_TOO_LONG` (D-045), `400 INVALID_MAX_COUNT` (`maxCount` missing or < 1, no upper limit, D-039).
 - `404 RUN_NOT_FOUND`.
 
 ### 2.4 Complete step attempt: `POST /runs/{runId}/steps/{stepId}/completions`
@@ -76,7 +79,7 @@ Request: `{ "workerId": "worker-a", "attemptNumber": 1, "result": "success" }`
 
 Checks, in this order; the first failure wins (D-017):
 1. Run exists → else `404 RUN_NOT_FOUND`.
-2. Input valid → `400 WORKER_ID_REQUIRED`, `400 INVALID_ATTEMPT_NUMBER` (missing or < 1), `400 INVALID_RESULT` (not `success` or `fail`).
+2. Input valid → `400 WORKER_ID_REQUIRED`, `400 ID_TOO_LONG` (D-045), `400 INVALID_ATTEMPT_NUMBER` (missing or < 1), `400 INVALID_RESULT` (not `success` or `fail`).
 3. Step exists in the run → else `404 STEP_NOT_FOUND`.
 4. Step is `in_progress` → else `409 STEP_NOT_IN_PROGRESS`.
 5. `workerId` matches the claiming worker → else `409 WORKER_MISMATCH`.
@@ -132,7 +135,7 @@ Response `200 OK`:
 | Code | Condition |
 |---|---|
 | `WORKFLOW_NAME_REQUIRED` | `workflowName` missing or blank |
-| `INVALID_CHARACTER` | `workflowName` or a `stepId` has a character outside ASCII letters, digits, `.`, `-`, `_` (D-032), or is exactly `.` or `..` (D-036) |
+| `INVALID_CHARACTER` | `workflowName` or a `stepId` breaks the character rule in section 2.1 (D-037) |
 | `EMPTY_STEPS` | `steps` missing or empty (D-009) |
 | `STEP_ID_REQUIRED` | a step's `stepId` missing or blank |
 | `DUPLICATE_STEP_ID` | two steps share a `stepId` |
@@ -141,7 +144,7 @@ Response `200 OK`:
 | `UNKNOWN_DEPENDENCY` | a dependency names a step not in the definition, or is `null` or blank (D-031) |
 | `SELF_DEPENDENCY` | a step lists itself as a dependency |
 | `DEPENDENCY_CYCLE` | the graph has a cycle (self-dependencies are reported only as `SELF_DEPENDENCY`, unknown dependencies are ignored for cycle detection) |
-| `LIMIT_EXCEEDED` | a size limit from D-021 is exceeded |
+| `LIMIT_EXCEEDED` | a size limit from D-039 is exceeded |
 
 How problems are reported (D-031):
 - A `null` element in `steps` is treated as an empty step.
@@ -149,6 +152,7 @@ How problems are reported (D-031):
 - `field` is an indexed path, e.g. `steps[2].maxAttempts` or `steps[2].dependencies[0]`. It is omitted for `DEPENDENCY_CYCLE`.
 - Order: workflow-level problems, then each step in request order, then the cycle.
 - Exceeding a limit does not stop the other checks.
+- At most 100 details are returned. `message` states the total (D-040).
 - Cycle detection is skipped when there is any `DUPLICATE_STEP_ID`.
 
 ### 4.2 Run and execution operations
@@ -159,13 +163,14 @@ How problems are reported (D-031):
 | `STEP_NOT_FOUND` | 404 | `stepId` not in the run |
 | `REQUEST_ID_REQUIRED` | 400 | blank `requestId` |
 | `WORKER_ID_REQUIRED` | 400 | blank `workerId` |
-| `INVALID_MAX_COUNT` | 400 | `maxCount` < 1 or > 100 |
+| `ID_TOO_LONG` | 400 | `requestId` or `workerId` over 128 characters (D-045) |
+| `INVALID_MAX_COUNT` | 400 | `maxCount` missing or < 1 (D-039) |
 | `INVALID_ATTEMPT_NUMBER` | 400 | `attemptNumber` missing or < 1 |
 | `INVALID_RESULT` | 400 | `result` not `success` or `fail` |
 | `STEP_NOT_IN_PROGRESS` | 409 | completing a step that is not `in_progress` |
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
-| `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, or has an unknown field (D-035). Values are never converted between types (D-030) |
+| `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, or has an unknown field in `POST /workflows` (D-038). Values are never converted between types (D-030) |
 | `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |
@@ -178,9 +183,9 @@ How problems are reported (D-031):
 - NFR-3: Starting a run is idempotent even under simultaneous duplicate requests: exactly one run per `(workflowName, requestId)`.
 - NFR-4: NFR-1 to NFR-3 are proven by multi-threaded tests.
 
-**Limits** (D-021; exceeding them returns 400)
+**Limits** (D-039; exceeding them returns 400)
 - NFR-5: At most 1,000 steps per workflow and 1,000 distinct dependencies per step (D-031).
-- NFR-6: `maxCount` 1 to 100. IDs and names up to 128 characters. Entries in `dependencies` are not length-checked (D-031).
+- NFR-6: IDs and names up to 128 characters. Entries in `dependencies` are not length-checked (D-031).
 - NFR-7: Request body up to 1 MB.
 
 **Performance** (sanity targets on one local instance)
@@ -196,7 +201,7 @@ How problems are reported (D-031):
 - NFR-13: Deterministic responses: summary steps sorted by `stepId`, claims in priority order, sequential run ids.
 
 **Observability**
-- NFR-14: One structured log line per state change, with `runId`, `stepId`, `workerId`, `attemptNumber`, old status, new status.
+- NFR-14: One structured log line per state change, with `runId`, `stepId`, `workerId`, `attemptNumber`, old status, new status. Control characters in client values are escaped (D-045).
 - NFR-15: `/actuator/health`.
 - NFR-16 (optional, cut first): Micrometer counters for claims, completions, retries, failures, blocked steps.
 

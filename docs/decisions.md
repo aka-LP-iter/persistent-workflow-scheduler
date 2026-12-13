@@ -5,6 +5,7 @@ Rules:
 - To change a decision, add a new entry and set the old one's status to `Superseded by D-xxx`.
 - When adding or superseding a decision, update every doc listed under **Affects** in the same commit.
 - Agents read **Active** entries only.
+- From D-037 on, every entry states its **Trade-off** and how it works **In production**. `docs/tradeoffs.md` holds the same for every active decision, and is updated in the same commit.
 
 Format:
 ```
@@ -13,6 +14,8 @@ Format:
 - Made in: <slice / pre-build>
 - Context: why it came up
 - Decision: what was decided
+- Trade-off: what we give up
+- In production: how it scales or what replaces it
 - Affects: docs and sections to keep in sync
 ```
 
@@ -140,7 +143,7 @@ Format:
 - Affects: spec.md §2
 
 ## D-021: Size limits
-- Status: Active
+- Status: Superseded by D-039
 - Decision: At most 1,000 steps per workflow, 1,000 dependencies per step, `maxCount` 1 to 100, IDs and names up to 128 characters, request body up to 1 MB. Exceeding a limit returns 400.
 - Affects: spec.md NFR-5 to NFR-7, test-plan.md
 
@@ -218,7 +221,7 @@ Format:
 - Affects: spec.md §4.1, NFR-5 and NFR-6, design.md §5, test-plan.md T-13, T-14, T-17, T-20 and T-23
 
 ## D-032: Allowed characters in workflow names and step ids
-- Status: Active
+- Status: Superseded by D-037
 - Made in: 01-register (research interview)
 - Context: Names and step ids are used in URLs. Tested on the slice 00 app: Tomcat rejects a path with an encoded `/` or `\` with its own HTML 400 page, before Spring runs. A workflow named `a/b` could be registered but never fetched or started.
 - Decision: `workflowName` and `stepId` may contain only ASCII letters, digits, `.`, `-` and `_`. Anything else, including any space, is detail code `INVALID_CHARACTER`. A missing or blank value reports only its `..._REQUIRED` code. Values are never trimmed or changed. Like D-029, this goes beyond the exercise's validation list and is listed in the README as an assumption.
@@ -239,15 +242,96 @@ Format:
 - Affects: design.md §2 and §5, spec.md §2.1, test-plan.md T-21
 
 ## D-035: Unknown JSON fields are rejected
-- Status: Active
+- Status: Superseded by D-038
 - Made in: 01-register (research interview)
 - Context: Jackson 3 ignores unknown fields by default. A misspelled `dependecies` would register a step with no dependencies, and that step would run too early.
 - Decision: A request body with a field the API does not define is `400 MALFORMED_REQUEST`, at any level of the body and on every endpoint. Clients cannot send extra fields. Listed in the README as an assumption.
 - Affects: spec.md §4.2, design.md §6, test-plan.md T-28, slices.md (01-register)
 
 ## D-036: The names `.` and `..` are rejected
-- Status: Active
+- Status: Superseded by D-037
 - Made in: 01-register (research interview)
 - Context: Both pass the character rule in D-032, but many HTTP clients collapse them in URLs (`/workflows/..` becomes `/`), so the workflow or step may be unreachable.
 - Decision: A `workflowName` or `stepId` that is exactly `.` or `..` is `INVALID_CHARACTER`. Dots inside a longer value, such as `v1.2`, stay allowed. This extends D-032, which stays active.
 - Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-27, slices.md (01-register)
+
+## D-037: Allowed characters in workflow names and step ids, with inner spaces
+- Status: Active
+- Made in: 01-register (review against the exercise)
+- Context: Replaces D-032 and D-036. The exercise only calls a name or step id invalid when it is missing, blank or duplicated, so rejecting `my workflow` was too strict. Spaces work in URLs as `%20` (tested). An encoded `/` or `\` does not: Tomcat rejects it before Spring runs (tested).
+- Decision: `workflowName` and `stepId` may contain ASCII letters, digits, `.`, `-`, `_`, and spaces between other characters. A leading or trailing space, any other character, or a value that is exactly `.` or `..` is detail code `INVALID_CHARACTER`. A missing or blank value reports only its `..._REQUIRED` code. Values are never trimmed or changed. The `Location` header is URL-encoded.
+- Trade-off: Still stricter than the exercise: names with accented letters or other symbols are rejected. Listed in the README as an assumption.
+- In production: Allowing more characters later is safe. If free-form names are needed, add a separate display name and keep this as the identifier.
+- Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-27 and T-29, slices.md (01-register), tradeoffs.md
+
+## D-038: Unknown JSON fields are rejected only when registering a workflow
+- Status: Active
+- Made in: 01-register (review against the exercise)
+- Context: Replaces D-035. The exercise's example requests carry `runId`, `stepId` and `workflowName` in the body, while our API has them in the URL (D-020). Rejecting unknown fields everywhere made those examples fail with 400 (tested).
+- Decision: `POST /workflows` rejects unknown fields at any level with `400 MALFORMED_REQUEST`, because a misspelled `dependecies` would silently drop a dependency. All other endpoints ignore unknown fields. If an id appears in both the URL and the body, the URL is used.
+- Trade-off: A body id that differs from the URL is ignored, not reported. A typo on those endpoints is still caught, because all their fields are required.
+- In production: New optional fields can be added to the run endpoints without breaking older servers during a rolling deploy. For registration, deploy servers before clients.
+- Affects: spec.md §2 and §4.2, design.md §6, test-plan.md T-28, T-30, T-51, T-73 and T-100, slices.md (01 to 04), tradeoffs.md
+
+## D-039: Size limits, without a maximum for maxCount
+- Status: Active
+- Made in: 01-register (review against the exercise)
+- Context: Replaces D-021. The exercise only says `maxCount` must be greater than 0, so rejecting 101 refused valid input.
+- Decision: At most 1,000 steps per workflow, 1,000 distinct dependencies per step, names and ids up to 128 characters, request body up to 1 MB. Exceeding one returns 400. `maxCount` and `maxAttempts` only need to be at least 1.
+- Trade-off: One worker can claim every runnable step in a run. A very high `maxAttempts` with immediate retries (D-010) can repeat a failing step for a long time.
+- In production: Cap claims per worker through configuration, based on measured load. Add retry backoff before limiting attempts.
+- Affects: spec.md §2.3, §4.1, §4.2 and NFR-5 to NFR-7, test-plan.md T-23, T-42 and T-46, slices.md (01, 03), tradeoffs.md
+
+## D-040: At most 100 problems are returned in details
+- Status: Active
+- Made in: 01-register (decision audit)
+- Context: Extends D-031. With no cap, a 1 MB request of empty steps produced a 99 MB response (tested).
+- Decision: `details` holds the first 100 problems in D-031 order. `message` always states the total number found. The validator counts the rest without storing them.
+- Trade-off: A client with more than 100 problems needs more than one round to see them all.
+- In production: The response size stays bounded whatever the input, so no change is needed.
+- Affects: spec.md §2.1 and §4.1, design.md §5, test-plan.md T-23, tradeoffs.md
+
+## D-041: HTTP-level error codes live in the api package
+- Status: Active
+- Made in: 01-register (decision audit)
+- Context: Extends D-027 and D-028. `domain/ErrorCode` also held `MALFORMED_REQUEST`, `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` and `INTERNAL_ERROR`. The domain would change when the transport changes, which breaks single responsibility.
+- Decision: Those five move to `api/ApiErrorCode`. `domain/ErrorCode` keeps business codes only. A test still checks that every code in both enums has an HTTP status. Response bodies do not change.
+- Trade-off: Two top-level code enums instead of one, and a small refactor of slice 00 code.
+- In production: The domain can be reused behind a queue or gRPC without carrying HTTP codes.
+- Affects: design.md §6, slices.md (01-register), tradeoffs.md
+
+## D-042: Only the validator creates a WorkflowDefinition
+- Status: Active
+- Made in: 01-register (decision audit)
+- Context: Closes the question left open in D-034. A record's constructor is public, so any code could skip the validator.
+- Decision: `WorkflowDefinition` and `StepDefinition` stay plain records. An ArchUnit rule fails the build if production code other than `DefinitionValidator` calls their constructors. Cycle detection moves into its own `CycleDetector` class, so the validator does not change when the graph algorithm does. No interfaces and no rule framework.
+- Trade-off: Enforced by a test, not by the compiler.
+- In production: The database adapter becomes a second allowed caller, so it can load stored definitions without re-running rules that may have been tightened since.
+- Affects: design.md §2 and §5, test-plan.md T-09, slices.md (01-register), tradeoffs.md
+
+## D-043: Definitions are not updatable yet; versioning is the planned path
+- Status: Active
+- Made in: 01-register (review against the exercise)
+- Context: Extends D-005. Three options were compared: no updates, versioned definitions now, or updates in place that are blocked while a run is active. The exercise asks to store a definition and never mentions updating one. Definitions are immutable, so a run already keeps the one it started with.
+- Decision: Registering an existing name stays `409 WORKFLOW_ALREADY_EXISTS`. Versioning is designed in design.md §8.5 and not built. Blocking updates during a run is rejected: it protects nothing, because runs keep their own definition. A run with a stuck step never finishes (D-018), so updates could be blocked forever, and the check would need a lock across all runs of a workflow.
+- Trade-off: Fixing a definition means registering it under a new name.
+- In production: Add versions as in design.md §8.5. Existing runs are unaffected. Clients that rely on the `409` to detect a name clash would need to adapt.
+- Affects: design.md §8.4 and §8.5, tradeoffs.md
+
+## D-044: A run's lock is created with the run
+- Status: Active
+- Made in: 01-register (decision audit)
+- Context: Extends D-003. design.md §4 created a lock on first use, before looking up the run. Every request with an unknown `runId` would leave a lock in memory forever.
+- Decision: Starting a run creates its lock before the run becomes visible. `withRunLock` only looks locks up, and a missing one means `404 RUN_NOT_FOUND`.
+- Trade-off: One lock object is kept for each run until restart, like the run itself.
+- In production: The lock becomes `SELECT … FOR UPDATE` on the run row. That changes `withRunLock` as well as the repositories. The domain does not change.
+- Affects: design.md §4 and §8.1, test-plan.md T-48, slices.md (02, 03), tradeoffs.md
+
+## D-045: requestId and workerId that are too long
+- Status: Active
+- Made in: 01-register (decision audit)
+- Context: The 128-character limit covers them, but no error code existed. `workerId` is also written to log lines, where a line break could forge an entry.
+- Decision: A `requestId` or `workerId` over 128 characters is `400 ID_TOO_LONG`, checked right after the blank check. Their characters are not restricted, because they never appear in a URL. Line breaks and other control characters are escaped when logged.
+- Trade-off: One more error code than the exercise lists.
+- In production: Structured JSON logging does the escaping. With authentication, `workerId` comes from the worker's identity.
+- Affects: spec.md §2.2 to §2.4, §4.2 and NFR-14, test-plan.md T-33, T-47, T-73 and T-106, slices.md (02 to 04), tradeoffs.md

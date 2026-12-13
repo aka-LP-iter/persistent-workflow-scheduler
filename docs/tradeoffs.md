@@ -1,0 +1,72 @@
+# Trade-offs and production path
+
+One row for every **active** decision: what it gives up, and how it scales or what replaces it in production. `decisions.md` holds the reasoning. Update this file in the same commit as any decision. Slice 07 builds the README's trade-offs and assumptions from it.
+
+Last checked against the original exercise: 2026-12-13.
+
+## Beyond the exercise
+Places where we are stricter than the exercise, add to it, or settle something it leaves open. Each one belongs in the README as an assumption.
+
+| Topic | Exercise | Ours | Decision |
+|---|---|---|---|
+| Empty `steps` | Not mentioned | Rejected. Such a run would count as `succeeded` at once | D-009 |
+| Missing `priority` | Listed as a step field, no rule for leaving it out | Rejected | D-029 |
+| Names and step ids | Invalid only if missing, blank or duplicated | Also limited to ASCII letters, digits, `.`, `-`, `_` and inner spaces | D-037 |
+| Sizes | No limits | 1,000 steps, 1,000 dependencies per step, 128 characters, 1 MB body | D-039, D-045 |
+| Unknown fields and wrong JSON types | Not mentioned | Wrong types rejected everywhere, unknown fields only when registering | D-030, D-038 |
+| Registering a name twice | Not mentioned | Rejected with 409 | D-005, D-043 |
+| When a run is `failed` | Not defined | Only when nothing can progress any more | D-004 |
+| "Runnable again later" | No delay defined; the example claims it on the next call | Claimable at once | D-010 |
+| `requestId` scope | "Idempotent by requestId", then "same workflowName and requestId" | The pair is the key | D-006 |
+| Reading a definition | Not asked for | `GET /workflows/{workflowName}` | D-033 |
+
+## Architecture and storage
+| Decision | Trade-off | In production |
+|---|---|---|
+| D-001 Java, Spring Boot, HTTP | Heavier than a library or console app | Instances become stateless once state moves to a database |
+| D-002 In-memory storage behind ports | State is lost on restart, one instance only, runs are never removed | PostgreSQL adapters behind the same ports. Archive finished runs |
+| D-003 One lock per run | Works in one process only. Operations on one run wait for each other | Row lock on the run (design §8.1) |
+| D-015 `run-N` ids | Ids repeat after a restart and across instances. Easy to guess | Database sequence, or UUIDv7 |
+| D-020 Ids in the URL | Differs from the exercise's example bodies. D-038 keeps those working | Add a version prefix such as `/v1` before the first outside client |
+| D-022 No authentication | Anyone can call it, and `workerId` is trusted | Gateway with OAuth or mTLS. Take the worker from its identity |
+| D-044 Lock created with the run | One lock object per run until restart | Disappears with the row lock |
+
+## Definitions and validation
+| Decision | Trade-off | In production |
+|---|---|---|
+| D-005, D-043 Definitions can't be updated | A fix needs a new name | Versioning, designed in design §8.5 |
+| D-009 Empty workflow rejected | Can't register a placeholder | No change needed |
+| D-013 Any integer priority | Teams can outbid each other with ever larger numbers | Agree on named levels that map to integers |
+| D-014 Duplicate dependencies merged | Hides a harmless client mistake | No change needed |
+| D-024, D-033 Full definition returned, and a GET | Large bodies for large workflows. More API to support | Allow caching, since a definition never changes |
+| D-029 Priority required | More to type for simple workflows | No change needed |
+| D-030 No type conversion | Clients that send `"10"` must fix their code | No change needed |
+| D-031 One detail per violation | More validator logic than stopping at the first error | No change needed |
+| D-034, D-042 Drafts, and only the validator builds definitions | Two extra record types. Checked by a test, not the compiler | The database adapter becomes a second allowed caller |
+| D-037 Allowed characters | Accented letters and other symbols are rejected | Add a separate display name if needed |
+| D-038 Unknown fields rejected only when registering | A mismatched id in a run request body is ignored | Deploy servers before clients when adding definition fields |
+| D-039 Size limits, no maximum for `maxCount` or `maxAttempts` | One worker can take every runnable step. A high `maxAttempts` can repeat a failing step for long | Configurable claim cap per worker, and retry backoff |
+| D-040 At most 100 details | Very broken requests need several rounds | No change needed |
+
+## Running steps
+| Decision | Trade-off | In production |
+|---|---|---|
+| D-004 Run fails only when nothing can progress | Clients hear about a lost run later than at the first failure | Store the status in the same transaction so it can be searched. Alert on the first failed step |
+| D-006 Key is `(workflowName, requestId)` | Reusing a `requestId` on another workflow is not flagged. Keys are kept forever | Unique constraint. Expire old keys with archived runs |
+| D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
+| D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
+| D-011 `attemptCount` counts claims | A crashed worker uses up an attempt | Matches lease expiry counting as a failed attempt |
+| D-012 Only the last worker is kept | No history of earlier attempts | `step_attempt` table (design §8.3) |
+| D-016 Blocking applied at once | The failing completion does the whole cascade inside the lock | Same transaction, with one batch update |
+| D-017 Fixed check order | One problem per request, and it reveals whether a run exists | Check authorization first |
+| D-018 No timeouts or leases | If a worker disappears, its step and run never finish | Leases and timeouts (design §8.2, §8.4) |
+| D-019 Repeated completion is a 409 | After a lost reply, a worker can't tell "already recorded" from "rejected" | Accept an identical repeat with 200 |
+| D-023 Completion returns the new state | More response fields to keep stable | No change needed |
+| D-045 Long ids rejected, log values escaped | One more error code | Structured JSON logs |
+
+## Errors
+| Decision | Trade-off | In production |
+|---|---|---|
+| D-008 One error body, specific codes | More codes to document and keep stable | Publish them in an OpenAPI document |
+| D-027 Framework errors use the same body | A few rare errors still use Spring's or Tomcat's own page | Cover them at the gateway |
+| D-028, D-041 Separate code enums | Three enums instead of one | The domain works behind other transports unchanged |

@@ -24,6 +24,7 @@ Do not read older slices' research or plan files unless STATUS.md tells you to.
 | `docs/design.md` | Architecture, packages, concurrency, production evolution |
 | `docs/test-plan.md` | Every rule mapped to a test ID |
 | `docs/decisions.md` | Every decision, with status and the docs it affects |
+| `docs/tradeoffs.md` | For every active decision: what it gives up and how it scales in production |
 | `docs/slices.md` | The build plan: scope of each slice |
 
 Behaviour changes only through a new decision entry. When a decision changes, update every doc it lists under **Affects** in the same commit.

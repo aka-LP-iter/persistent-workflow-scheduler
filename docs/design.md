@@ -23,7 +23,8 @@ Dependencies point inward. `domain` has no Spring imports, enforced by an ArchUn
 |---|---|---|
 | `StepDefinition` | record | `stepId`, `priority`, `maxAttempts`, `Set<String> dependencies` |
 | `WorkflowDefinitionDraft`, `StepDefinitionDraft` | records | unvalidated input with nullable fields; the api maps its request to these (D-034) |
-| `WorkflowDefinition` | record | name + ordered steps; built only through the validator, so it is always valid |
+| `WorkflowDefinition` | record | name + ordered steps; built only through the validator, so it is always valid; enforced by an ArchUnit rule (D-042) |
+| `CycleDetector` | class | Kahn's algorithm, called by the validator (D-042) |
 | `DefinitionValidator` | class | turns a `WorkflowDefinitionDraft` into a `WorkflowDefinition`; collects every validation error (spec §4.1), detects cycles |
 | `StepStatus`, `RunStatus` | enums | the statuses in state-machine.md |
 | `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId` |
@@ -43,16 +44,16 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 - Each `Run` is a snapshot copy; nothing outside the aggregate holds references to its `StepState`s.
 
 ## 4. Concurrency (D-003)
-- `RunLocks`: `ConcurrentHashMap<String, ReentrantLock>`, one lock per `runId`, created with `computeIfAbsent`.
-- `RunService.withRunLock(runId, fn)` is the only way to change a run: lock → `repository.get` → domain method → `repository.save` → unlock (in `finally`).
+- `RunLocks`: `ConcurrentHashMap<String, ReentrantLock>`, one lock per `runId`, created when the run starts (D-044).
+- `RunService.withRunLock(runId, fn)` is the only way to change a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.get` → domain method → `repository.save` → unlock (in `finally`).
 - Claims on different runs never share a lock (NFR-2).
 - Reads (`summary`) also take the lock, so they never see a half-applied claim or cascade. Contention is per run and operations are microseconds, so this is cheap and keeps reasoning simple.
 - Why not `synchronized` on the `Run` object: a lock keyed by id maps one-to-one onto a database row lock later (§8).
 
 ## 5. Key algorithms
 **Validation and cycle detection** (NFR-8)
-1. Check names, ids, allowed characters (D-032, D-036), duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors, in the order and format of D-031.
-2. Unless there are duplicate step ids (D-031): cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
+1. Check names, ids, allowed characters (D-037), duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors, in the order and format of D-031. Keep the first 100 and count the rest (D-040).
+2. Unless there are duplicate step ids (D-031), `CycleDetector` runs: cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
 
 **Claim**
 1. If the run is not `running` → return empty list (D-007).
@@ -68,14 +69,14 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
 
 ## 6. Error handling (D-008)
 - Domain and application code throw `DomainException(ErrorCode, message, details)`. Each detail is an `ErrorDetail(DetailCode, message, field)`.
-- `ErrorCode` holds top-level codes only. Validation problem codes (spec §4.1) are a separate `DetailCode` enum, because they never appear at the top level and have no HTTP status (D-028).
-- `GlobalErrorHandler` (`@RestControllerAdvice`) maps `ErrorCode` → HTTP status through a single table, which a test keeps complete. It also maps:
+- `domain/ErrorCode` holds top-level business codes only. HTTP-level codes such as `METHOD_NOT_ALLOWED` are in `api/ApiErrorCode` (D-041). Validation problem codes (spec §4.1) are a separate `DetailCode` enum, because they never appear at the top level and have no HTTP status (D-028).
+- `GlobalErrorHandler` (`@RestControllerAdvice`) maps both enums to an HTTP status through a single table, which a test keeps complete. It also maps:
   - JSON parsing errors → `MALFORMED_REQUEST`
   - Spring's 404, 405 and 415 → `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`
   - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
 
   Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
-- Jackson is configured to reject wrong JSON types instead of converting them (D-030), and to reject unknown fields (D-035).
+- Jackson is configured to reject wrong JSON types instead of converting them (D-030). Unknown fields are rejected by default, and the run endpoints' request types opt out with `@JsonIgnoreProperties(ignoreUnknown = true)` (D-038).
 - Controllers never build error responses themselves.
 
 ## 7. Observability
@@ -87,7 +88,7 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
 ### 8.1 Safe claiming across multiple app instances
 In-memory state and per-process locks stop working with more than one instance: each instance has its own copy of the run and its locks only coordinate its own threads, so two workers routed to different instances could claim the same step, and idempotent start could create two runs.
 
-The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain code does not change.
+The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain code does not change. In the application layer, `RunService.withRunLock` changes from an in-process lock to a database transaction (D-044).
 
 ```sql
 CREATE TABLE workflow_definition (workflow_name TEXT PRIMARY KEY, definition JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL);
@@ -102,6 +103,7 @@ CREATE TABLE step_state (
 ```
 
 - **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load steps, run the same domain method, update the changed rows, `COMMIT`. All instances serialize on the run row.
+- **Run ids → database sequence:** the in-process counter (D-015) would hand out the same `run-N` on two instances, or again after a restart.
 - **Idempotent start → unique constraint:** `INSERT … ON CONFLICT (workflow_name, request_id) DO NOTHING RETURNING run_id`; if nothing returns, read the existing run.
 - **Scaling beyond one run:** if workers pull across all runs, claim step rows directly with `FOR UPDATE SKIP LOCKED` so workers skip rows others are claiming instead of waiting.
 - **Optimistic alternative:** `UPDATE workflow_run SET version = version + 1 WHERE run_id = ? AND version = ?` and retry on conflict. Fewer locks held, but busy runs would retry a lot; the per-run row lock is simpler here.
@@ -123,4 +125,13 @@ With PostgreSQL, state survives restarts because every change commits in a trans
 - Stuck steps: an admin endpoint lists `in_progress` steps older than a threshold.
 - Manual retry: an admin operation that moves a `failed` step back to `pending` with extra attempts, and un-blocks its dependents (reverse of T5). Recorded in the audit log.
 - Idempotent completions (D-019): accept a repeated completion with the same worker, attempt and result as a no-op `200`.
-- Workflow versioning (D-005): store definitions as `(name, version)`; runs already snapshot their definition, so old runs are unaffected.
+
+### 8.5 Updating a definition: versioning (D-005, D-043)
+Not built. Definitions are immutable, so a run keeps the one it started with. To allow updates:
+- **Storage:** the key becomes `(workflow_name, version)`. Versions are never changed or deleted while a run refers to them.
+- **Register:** the same content as the latest version returns it with `200`, so a retry after a lost reply is safe. Changed content creates the next version with `201`. A unique constraint on `(workflow_name, version)` settles simultaneous updates, and the loser retries.
+- **Avoiding silent replacement:** the client sends the version it expects to replace, and a mismatch is a `409`. Otherwise two teams using one name would overwrite each other unnoticed.
+- **Runs:** a new run uses the latest version and records it. The idempotency key stays `(workflowName, requestId)`, so a repeated request returns the original run on its original version, even after an update.
+- **Read:** `GET /workflows/{name}` returns the latest version, and `GET /workflows/{name}/versions/{n}` a specific one.
+
+Rejected: updating in place and blocking updates while a run is active. Runs keep their own definition, so it protects nothing. One stuck run (D-018) would block updates forever, a busy workflow may never have a quiet moment, and the check would need a lock across every run of the workflow, against NFR-2.
