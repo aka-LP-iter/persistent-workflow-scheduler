@@ -75,7 +75,7 @@ class WorkflowApiTest {
     }
 
     @Test
-    @DisplayName("T-20 three different problems are all in details, in request order")
+    @DisplayName("T-20 different problems are all in details, in request order, with the cycle last")
     void severalProblems() throws Exception {
         register("""
                 {"workflowName": "t20", "steps": [

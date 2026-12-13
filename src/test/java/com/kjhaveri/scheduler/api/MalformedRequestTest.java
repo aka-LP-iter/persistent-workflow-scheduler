@@ -16,10 +16,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// No real POST endpoint exists in slice 00, so a test-only controller stands in for one.
+// A test-only controller, because T-03 is about any POST endpoint, not one in particular.
 @WebMvcTest(controllers = MalformedRequestTest.TestEchoController.class)
 @Import({GlobalErrorHandler.class, MalformedRequestTest.TestEchoController.class})
 class MalformedRequestTest {
+
+    /** Written out, not taken from GlobalErrorHandler, so a change to the API text is noticed. */
+    private static final String EXPECTED_MESSAGE =
+            "Request body is not valid JSON, has wrong types, or has unknown or repeated fields";
 
     @Autowired
     private MockMvc mockMvc;
@@ -32,7 +36,7 @@ class MalformedRequestTest {
                         .content("{\"name\": \"a\", \"count\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown or repeated fields"))
+                .andExpect(jsonPath("$.message").value(EXPECTED_MESSAGE))
                 .andExpect(jsonPath("$.details").doesNotExist())
                 .andExpect(jsonPath("$.*", hasSize(2)));
     }
@@ -45,7 +49,7 @@ class MalformedRequestTest {
                         .content("{\"name\": \"a\", \"count\": \"abc\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown or repeated fields"))
+                .andExpect(jsonPath("$.message").value(EXPECTED_MESSAGE))
                 .andExpect(jsonPath("$.details").doesNotExist())
                 .andExpect(jsonPath("$.*", hasSize(2)));
     }

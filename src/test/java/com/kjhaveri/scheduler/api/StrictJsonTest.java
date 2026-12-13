@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class StrictJsonTest {
 
-    /** Valid on its own; each case changes exactly one thing in it. */
+    /** Valid on its own; each case makes one kind of change, in every step where the original text occurs. */
     private static final String VALID_BODY = """
             {"workflowName": "%s", "steps": [
               {"stepId": "a", "priority": 1, "maxAttempts": 2, "dependencies": []},

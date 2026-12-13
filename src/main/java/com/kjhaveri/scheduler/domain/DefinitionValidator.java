@@ -110,6 +110,7 @@ public final class DefinitionValidator {
     private static void checkDependencies(
             StepDefinitionDraft step, String field, Set<String> allStepIds, ValidationProblems problems) {
         List<String> dependencies = dependenciesOf(step);
+        // Counted before the loop, because the limit is reported before the entries (D-046).
         if (new HashSet<>(dependencies).size() > MAX_DEPENDENCIES_PER_STEP) {
             problems.add(DetailCode.LIMIT_EXCEEDED,
                     "At most " + MAX_DEPENDENCIES_PER_STEP + " distinct dependencies are allowed", field);

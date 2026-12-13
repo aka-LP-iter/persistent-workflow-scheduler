@@ -53,7 +53,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Finding 4: tests added. Each of the three deliberate bugs is now caught
 - [x] `./mvnw test` green (105 tests), T-25 green 3 times in a row, running app checked with `curl`
 - [x] Committed: the commit `slice-01: fix review findings 1 to 4`
-- Nits 5 to 9 are not fixed.
+- [x] Nits 5 to 9 fixed: the commit `slice-01: fix review nits` (comments and test names only)
 
 ## Notes for a resuming session
 - All six phases, the review and its fixes are done. Next: `/close-slice 01-register`.
