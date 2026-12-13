@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// D-030 and D-038. Full context, because @WebMvcTest skips JacksonConfig.
+// D-030, D-038 and D-048. Full context, because @WebMvcTest skips JacksonConfig.
 @SpringBootTest
 @AutoConfigureMockMvc
 class StrictJsonTest {
@@ -33,15 +33,21 @@ class StrictJsonTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             priority as a string        | "priority": 1     | "priority": "10"
             priority as an empty string | "priority": 1     | "priority": ""
+            priority as a blank string  | "priority": 1     | "priority": "  "
             priority as 1.5             | "priority": 1     | "priority": 1.5
             priority as 1.0             | "priority": 1     | "priority": 1.0
             priority out of int range   | "priority": 1     | "priority": 3000000000
             maxAttempts as a string     | "maxAttempts": 2  | "maxAttempts": "10"
+            maxAttempts as a blank string | "maxAttempts": 2 | "maxAttempts": " "
             maxAttempts as 1.5          | "maxAttempts": 2  | "maxAttempts": 1.5
             stepId as a number          | "stepId": "a"     | "stepId": 123
+            stepId as a decimal         | "stepId": "a"     | "stepId": 1.5
+            stepId as a boolean         | "stepId": "a"     | "stepId": true
             dependency as a number      | ["a"]             | [123]
             unknown top-level field     | "steps":          | "owner": "x", "steps":
             misspelled dependencies     | "dependencies": []| "dependecies": []
+            repeated dependencies       | "dependencies": ["a"] | "dependencies": ["a"], "dependencies": []
+            repeated steps              | "steps":          | "steps": [], "steps":
             """)
     void rejectsBody(String description, String original, String replacement) throws Exception {
         String workflowName = "t28 " + description.replace(" ", "-");

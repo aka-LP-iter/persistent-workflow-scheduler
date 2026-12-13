@@ -20,13 +20,13 @@ Use these terms in code and docs.
 | **Completion** | A worker reporting the result (`success` or `fail`) of the attempt it claimed. |
 
 ## 2. Operations and API
-All requests and responses are JSON. Error body for every error (D-008):
+All requests and responses are JSON. The `Accept` header is ignored, except by `/actuator/health` (D-047). Error body for every error (D-008):
 ```json
 { "code": "ERROR_CODE", "message": "Human readable message", "details": [ { "code": "...", "message": "...", "field": "..." } ] }
 ```
 `details` is present only for definition validation, where errors are returned together (first 100, D-040).
 
-Only `POST /workflows` rejects unknown fields. Other endpoints ignore them, and an id in the URL wins over one in the body (D-038).
+Only `POST /workflows` rejects unknown fields. Other endpoints ignore them, and an id in the URL wins over one in the body (D-038). A field repeated within one JSON object is rejected on every endpoint (D-048).
 
 ### 2.1 Register workflow definition: `POST /workflows`
 Request:
@@ -174,7 +174,7 @@ How problems are reported (D-031, D-046):
 | `STEP_NOT_IN_PROGRESS` | 409 | completing a step that is not `in_progress` |
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
-| `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, or has an unknown field in `POST /workflows` (D-038). Values are never converted between types (D-030) |
+| `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, has a repeated field (D-048), or has an unknown field in `POST /workflows` (D-038). Values are never converted between types (D-030) |
 | `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
 | `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |

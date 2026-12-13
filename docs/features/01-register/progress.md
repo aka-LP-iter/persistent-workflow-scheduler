@@ -45,10 +45,20 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green (92 tests)
 - [x] Committed: the commit `slice-01: phase 6 strict JSON`
 
+## After review: fix findings 1 to 4 of review.md
+- [x] Tests written first: T-08 (new), T-24, T-28 and T-03 (new message)
+- [x] Finding 1: `Accept` header ignored, always JSON (D-047, `api/WebConfig`)
+- [x] Finding 2: blank strings in number fields are `MALFORMED_REQUEST` (D-030)
+- [x] Finding 3: repeated JSON fields are `MALFORMED_REQUEST` (D-048)
+- [x] Finding 4: tests added. Each of the three deliberate bugs is now caught
+- [x] `./mvnw test` green (105 tests), T-25 green 3 times in a row, running app checked with `curl`
+- [x] Committed: the commit `slice-01: fix review findings 1 to 4`
+- Nits 5 to 9 are not fixed.
+
 ## Notes for a resuming session
-- All six phases are done. Next: `/review-slice 01-register`.
+- All six phases, the review and its fixes are done. Next: `/close-slice 01-register`.
 - The Spring context and its storage are shared between API test classes, so every test uses its own workflow name.
 - Run Maven with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw ...`.
 
 ## Deviations from plan
-- None.
+- After the review only: D-047 and D-048, with `api/WebConfig` and two more rules in `api/JacksonConfig`.

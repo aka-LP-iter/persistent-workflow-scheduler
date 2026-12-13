@@ -14,6 +14,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 ## Slice 1: Register workflow definition (spec §2.1, §2.7, §4.1)
 | ID | Level | Case | Expected |
 |---|---|---|---|
+| T-08 | A | `Accept` that excludes JSON, or is not a media type: valid definition; invalid definition; unknown workflow; unknown path | 201; 400; 404; 404, all with the normal JSON body (D-047) |
 | T-09 | U | ArchUnit: only `DefinitionValidator` calls the constructors of `WorkflowDefinition` and `StepDefinition` (D-042) | rule passes |
 | T-10 | A | Valid definition (the spec §6 example) | 201, stored definition returned, `Location: /workflows/model-publish` (D-033) |
 | T-11 | U | `workflowName` missing; blank `"  "` | `WORKFLOW_NAME_REQUIRED` |
@@ -29,11 +30,11 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-21 | U | Step lists the same dependency twice | accepted; stored once, in order of first occurrence (D-014, D-034) |
 | T-22 | U | Negative priority | accepted (D-013) |
 | T-23 | U | 1,001 steps; 1,001 distinct dependencies on one step; 129-char id or name; a very long `stepId` with several problems; a limit exceeded plus another problem; 1,001 entries with 1,000 or fewer distinct; more than 100 problems | `LIMIT_EXCEEDED`, one per violation (D-039); no message repeats the long `stepId` (D-046); the other problem is reported too; no `LIMIT_EXCEEDED` for the 1,001 entries (D-031); exactly 100 details and the total in `message` (D-040) |
-| T-24 | A | Register the same name twice | second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005) |
+| T-24 | A | Register the same name twice; an invalid definition whose name is taken | second gets 409 `WORKFLOW_ALREADY_EXISTS` (D-005); 400 `INVALID_WORKFLOW_DEFINITION` |
 | T-25 | C | 20 threads `POST /workflows` with the same name at once | exactly one 201, the rest 409 |
 | T-26 | U | Diamond a→b, a→c, b→d, c→d | valid (no false cycle) |
 | T-27 | U | In `workflowName` or `stepId`: `/`, `\`, a leading or trailing space, a tab, an accented letter, exactly `.` or `..`; a blank value; `my workflow`, `v1.2` and all allowed characters | `INVALID_CHARACTER`; blank gets only its `..._REQUIRED` code; accepted unchanged (D-037) |
-| T-28 | A | `priority` or `maxAttempts` as `"10"`, `1.5`; `stepId` or a dependency as `123`; an unknown field at the top level; a misspelled `dependecies` in a step | 400 `MALFORMED_REQUEST`, nothing stored (D-030, D-038) |
+| T-28 | A | `priority` or `maxAttempts` as `"10"`, `1.5`, a blank string; `stepId` as `123`, `1.5`, `true`; a dependency as `123`; an unknown field at the top level; a misspelled `dependecies` in a step; a repeated `steps` or `dependencies` | 400 `MALFORMED_REQUEST`, nothing stored (D-030, D-038, D-048) |
 | T-29 | A | `GET /workflows/{workflowName}`: registered; registered as `my workflow`, using the returned `Location`; unknown | 200, same body as the 201, for both; 404 `WORKFLOW_NOT_FOUND` (D-033, D-037) |
 
 ## Slice 2: Start run and run summary (spec §2.2, §2.5)

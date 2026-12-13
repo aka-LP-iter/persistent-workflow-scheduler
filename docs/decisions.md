@@ -348,3 +348,21 @@ Format:
 - Trade-off: Messages are less specific, so clients must read `field`.
 - In production: No change needed. Responses stay bounded, and a UI can highlight fields from the paths.
 - Affects: spec.md §4.1, design.md §5, test-plan.md T-14, T-17, T-20 and T-23, slices.md (01-register), tradeoffs.md
+
+## D-047: Responses are always JSON, whatever the Accept header says
+- Status: Active
+- Made in: 01-register (review)
+- Context: Extends D-027, which says a client error is never reported as a 500. With `Accept: application/xml`, Spring could not write the JSON error body, so an invalid definition or an unknown workflow became an empty 500. A valid registration got a 406 although the definition was stored (all tested).
+- Decision: The `Accept` header is ignored on every endpoint of our API, and every response is JSON, never a 406. `/actuator/health` is not covered: Actuator does its own negotiation and can still answer 406 (tested). It only reads, so nothing is lost.
+- Trade-off: A client that accepts only another format gets JSON anyway, instead of a 406.
+- In production: No change needed. If a second format is ever added, turn negotiation back on and refuse unsupported formats before any state changes.
+- Affects: spec.md §2, design.md §6, test-plan.md T-08, slices.md (01-register), tradeoffs.md
+
+## D-048: Repeated JSON fields are rejected
+- Status: Active
+- Made in: 01-register (review)
+- Context: Jackson keeps the last of two fields with the same name. A step with `"dependencies": ["a"], "dependencies": []` was stored with no dependencies (tested), so it would run too early. This is the harm D-038 guards against.
+- Decision: A field that appears twice in the same JSON object is `400 MALFORMED_REQUEST`, at any level of the body and on every endpoint. Unlike an unknown field (D-038), a repeated one is never useful, and it makes the request ambiguous.
+- Trade-off: The parser tracks the field names of each object, a small cost per request.
+- In production: No change needed. The body size limit (D-039) bounds the cost.
+- Affects: spec.md §2 and §4.2, design.md §6, test-plan.md T-28, slices.md (01-register), tradeoffs.md

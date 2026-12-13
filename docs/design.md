@@ -76,7 +76,8 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
   - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
 
   Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
-- Jackson is configured to reject wrong JSON types instead of converting them (D-030). Unknown fields are rejected by default, and the run endpoints' request types opt out with `@JsonIgnoreProperties(ignoreUnknown = true)` (D-038).
+- Jackson is configured to reject wrong JSON types instead of converting them (D-030). Unknown fields are rejected by default, and the run endpoints' request types opt out with `@JsonIgnoreProperties(ignoreUnknown = true)` (D-038). Repeated fields are rejected everywhere (D-048).
+- The `Accept` header is ignored, except by Actuator, and every response is JSON, so an error body can always be written (D-047).
 - Controllers never build error responses themselves.
 
 ## 7. Observability

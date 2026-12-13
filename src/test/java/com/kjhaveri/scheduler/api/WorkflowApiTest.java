@@ -118,6 +118,18 @@ class WorkflowApiTest {
     }
 
     @Test
+    @DisplayName("T-24 an invalid definition returns 400 even if its name is taken")
+    void invalidDefinitionWithTakenName() throws Exception {
+        register(oneStepDefinition("t24-invalid", 1)).andExpect(status().isCreated());
+
+        register("""
+                {"workflowName": "t24-invalid", "steps": []}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_WORKFLOW_DEFINITION"));
+    }
+
+    @Test
     @DisplayName("T-29 the returned Location serves the same body as the 201, also for a name with a space")
     void readsDefinitionBack() throws Exception {
         assertReadableAtLocation("t29", "/workflows/t29");

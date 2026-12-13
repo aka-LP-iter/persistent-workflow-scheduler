@@ -13,7 +13,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | Missing `priority` | Listed as a step field, no rule for leaving it out | Rejected | D-029 |
 | Names and step ids | Invalid only if missing, blank or duplicated | Also limited to ASCII letters, digits, `.`, `-`, `_` and inner spaces | D-037 |
 | Sizes | No limits | 1,000 steps, 1,000 dependencies per step, 128 characters, 1 MB body | D-039, D-045 |
-| Unknown fields and wrong JSON types | Not mentioned | Wrong types rejected everywhere, unknown fields only when registering | D-030, D-038 |
+| Unknown or repeated fields, and wrong JSON types | Not mentioned | Wrong types and repeated fields rejected everywhere, unknown fields only when registering | D-030, D-038, D-048 |
 | Registering a name twice | Not mentioned | Rejected with 409 | D-005, D-043 |
 | When a run is `failed` | Not defined | Only when nothing can progress any more | D-004 |
 | "Runnable again later" | No delay defined; the example claims it on the next call | Claimable at once | D-010 |
@@ -45,6 +45,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-034, D-042 Drafts, and only the validator builds definitions | Two extra record types. Checked by a test, not the compiler | The database adapter becomes a second allowed caller |
 | D-037 Allowed characters | Accented letters and other symbols are rejected | Add a separate display name if needed |
 | D-038 Unknown fields rejected only when registering | A mismatched id in a run request body is ignored | Deploy servers before clients when adding definition fields |
+| D-048 Repeated fields rejected | The parser tracks field names, a small cost per request | No change needed |
 | D-039 Size limits, no maximum for `maxCount` or `maxAttempts` | One worker can take every runnable step. A high `maxAttempts` can repeat a failing step for long | Configurable claim cap per worker, and retry backoff |
 | D-040 At most 100 details | Very broken requests need several rounds | No change needed |
 | D-046 Messages don't repeat client values | Less specific messages, so clients must read `field` | No change needed. A UI can highlight fields from the paths |
@@ -70,4 +71,5 @@ Places where we are stricter than the exercise, add to it, or settle something i
 |---|---|---|
 | D-008 One error body, specific codes | More codes to document and keep stable | Publish them in an OpenAPI document |
 | D-027 Framework errors use the same body | A few rare errors still use Spring's or Tomcat's own page | Cover them at the gateway |
+| D-047 Always JSON, `Accept` ignored | A client that accepts only another format gets JSON, not a 406 | No change needed until a second format is added |
 | D-028, D-041 Separate code enums | Three enums instead of one | The domain works behind other transports unchanged |

@@ -15,9 +15,9 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Check before starting:** `java -version` shows 21 or later on the Mac.
 
 ## 01-register: Register workflow definition
-- **Delivers:** `StepDefinition`, `WorkflowDefinition` and their drafts, `CycleDetector`, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, strict JSON types and fields (D-030, D-038), HTTP-level codes moved to `api/ApiErrorCode` (D-041), `POST /workflows`, `GET /workflows/{workflowName}`.
-- **Read:** spec §1, §2.1, §2.7, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-024, D-029 to D-031, D-033, D-034, D-037 to D-043, D-046.
-- **Tests:** T-09 to T-29.
+- **Delivers:** `StepDefinition`, `WorkflowDefinition` and their drafts, `CycleDetector`, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, strict JSON types and fields (D-030, D-038, D-048), JSON-only responses (D-047), HTTP-level codes moved to `api/ApiErrorCode` (D-041), `POST /workflows`, `GET /workflows/{workflowName}`.
+- **Read:** spec §1, §2.1, §2.7, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-024, D-029 to D-031, D-033, D-034, D-037 to D-043, D-046 to D-048.
+- **Tests:** T-08 to T-29.
 - **Not doing:** runs.
 
 ## 02-start-run: Start run and run summary

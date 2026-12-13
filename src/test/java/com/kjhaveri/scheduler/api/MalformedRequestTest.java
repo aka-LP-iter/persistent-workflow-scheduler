@@ -32,7 +32,7 @@ class MalformedRequestTest {
                         .content("{\"name\": \"a\", \"count\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown fields"))
+                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown or repeated fields"))
                 .andExpect(jsonPath("$.details").doesNotExist())
                 .andExpect(jsonPath("$.*", hasSize(2)));
     }
@@ -45,7 +45,7 @@ class MalformedRequestTest {
                         .content("{\"name\": \"a\", \"count\": \"abc\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown fields"))
+                .andExpect(jsonPath("$.message").value("Request body is not valid JSON, has wrong types, or has unknown or repeated fields"))
                 .andExpect(jsonPath("$.details").doesNotExist())
                 .andExpect(jsonPath("$.*", hasSize(2)));
     }
