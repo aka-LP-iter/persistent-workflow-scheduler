@@ -15,27 +15,27 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Check before starting:** `java -version` shows 21 or later on the Mac.
 
 ## 01-register: Register workflow definition
-- **Delivers:** `StepDefinition`, `WorkflowDefinition`, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, `POST /workflows`.
-- **Read:** spec §1, §2.1, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-021, D-024, D-026.
-- **Tests:** T-10 to T-26.
+- **Delivers:** `StepDefinition`, `WorkflowDefinition` and their drafts, `CycleDetector`, `DefinitionValidator` (all rules, cycle detection, limits, all errors together), `WorkflowDefinitionRepository` + in-memory implementation, strict JSON types and fields (D-030, D-038, D-048), JSON-only responses (D-047), HTTP-level codes moved to `api/ApiErrorCode` (D-041), `POST /workflows`, `GET /workflows/{workflowName}`.
+- **Read:** spec §1, §2.1, §2.7, §4.1, NFR-5 to NFR-8; design §2, §3, §5 (validation); decisions D-005, D-009, D-013, D-014, D-024, D-029 to D-031, D-033, D-034, D-037 to D-043, D-046 to D-048.
+- **Tests:** T-08 to T-29.
 - **Not doing:** runs.
 
 ## 02-start-run: Start run and run summary
 - **Delivers:** `Run` aggregate (creation only), `StepState`, `RunStatus` derivation (simple version: returns `running` until slice 5 completes it), `RunRepository` + in-memory implementation with idempotency map, run id generator, `RunLocks`, `POST /workflows/{name}/runs`, `GET /runs/{runId}`.
-- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-006, D-015.
+- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-006, D-015, D-038, D-044, D-045.
 - **Tests:** T-30 to T-38.
 - **Not doing:** claim, complete, real run status.
 
 ## 03-claim: Claim runnable steps
 - **Delivers:** `ClaimSelector`, `Run.claim`, `RunService.withRunLock`, `POST /runs/{runId}/claims`, structured log line for T1.
-- **Read:** spec §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine T1, §4, §5; design §4, §5 (claim); decisions D-003, D-007, D-011, D-012.
-- **Tests:** T-40 to T-50.
+- **Read:** spec §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine T1, §4, §5; design §4, §5 (claim); decisions D-003, D-007, D-011, D-012, D-038, D-039, D-044, D-045.
+- **Tests:** T-40 to T-51.
 - **Not doing:** completion, retries, blocking. (Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5.)
 
 ## 04-complete: Complete step attempt and retries
 - **Delivers:** `Run.complete` with the D-017 check order, T2, T3, T4, `POST /runs/{runId}/steps/{stepId}/completions`, completion response, log lines.
-- **Read:** spec §2.4, R-4; state-machine T2 to T4, §4; design §5 (complete); decisions D-010, D-017, D-019, D-023.
-- **Tests:** T-60 to T-72.
+- **Read:** spec §2.4, R-4; state-machine T2 to T4, §4; design §5 (complete); decisions D-010, D-017, D-019, D-023, D-038, D-045.
+- **Tests:** T-60 to T-73.
 - **Not doing:** blocking dependents (T5) and full run status; a `failed` step simply stays failed for now.
 
 ## 05-blocking-run-status: Blocking propagation and run status
@@ -52,6 +52,6 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 07-readme: README and design write-up
 - **Delivers:** README with: how to run and test, API examples (curl), in-memory storage choice and why, every assumption (link decisions), trade-offs, and the production evolution summary (design §8).
-- **Read:** decisions.md (all active), design §8, STATUS.md.
-- **Checklist:** README covers each exercise deliverable (run instructions, storage choice, assumptions, trade-offs); every added assumption (D-009, D-026, etc.) is listed; follow-up questions each have a short answer; commands in the README actually work from a fresh clone.
+- **Read:** decisions.md (all active), tradeoffs.md, design §8, STATUS.md.
+- **Checklist:** README covers each exercise deliverable (run instructions, storage choice, assumptions, trade-offs); every added assumption (`docs/tradeoffs.md`, "Beyond the exercise") is listed; follow-up questions each have a short answer; commands in the README actually work from a fresh clone.
 - **Not doing:** code changes, except fixing anything the README review exposes.

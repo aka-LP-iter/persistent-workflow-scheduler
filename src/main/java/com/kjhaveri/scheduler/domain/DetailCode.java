@@ -7,10 +7,12 @@ package com.kjhaveri.scheduler.domain;
  */
 public enum DetailCode {
     WORKFLOW_NAME_REQUIRED,
+    INVALID_CHARACTER,
     EMPTY_STEPS,
     STEP_ID_REQUIRED,
     DUPLICATE_STEP_ID,
     INVALID_MAX_ATTEMPTS,
+    PRIORITY_REQUIRED,
     UNKNOWN_DEPENDENCY,
     SELF_DEPENDENCY,
     DEPENDENCY_CYCLE,

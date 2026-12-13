@@ -1,13 +1,13 @@
-# Status: updated at close of slice 00-skeleton
+# Status: updated at close of slice 01-register
 
 Rewritten at the close of every slice. Keep it to about one page.
 
 ## Slices
 | # | Slice | State | Tag |
 |---|---|---|---|
-| 00 | skeleton | ✅ done (PR open, tag on merge) | `slice-00` (on merge) |
-| 01 | register | ⏭ next | — |
-| 02 | start-run | not started | — |
+| 00 | skeleton | ✅ done | `slice-00` |
+| 01 | register | ✅ done (PR open, tag on merge) | `slice-01` (on merge) |
+| 02 | start-run | ⏭ next | — |
 | 03 | claim | not started | — |
 | 04 | complete | not started | — |
 | 05 | blocking-run-status | not started | — |
@@ -23,34 +23,29 @@ Rewritten at the close of every slice. Keep it to about one page.
 
 ## Codebase map
 Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
-- `SchedulerApplication`: Spring Boot entry point.
 - `domain/`:
-  - `ErrorCode`: top-level codes, each with an HTTP status.
-  - `DetailCode`: spec §4.1 codes, used only in `details`.
-  - `ErrorDetail` and `DomainException`.
+  - Definitions: `WorkflowDefinition`, `StepDefinition`, and the unvalidated `WorkflowDefinitionDraft`, `StepDefinitionDraft`.
+  - Validation: `DefinitionValidator`, `CycleDetector`, `ValidationProblems`.
+  - Port: `WorkflowDefinitionRepository`.
+  - Errors: `ErrorCode` (business codes), `DetailCode` (spec §4.1, only in `details`), `ErrorDetail`, `DomainException`.
+- `application/`: `WorkflowService`.
+- `persistence/`: `InMemoryWorkflowDefinitionRepository`.
 - `api/`:
-  - `ErrorResponse`: the standard error body.
-  - `GlobalErrorHandler`: the single status table, plus malformed JSON, framework 404/405/415 and 500 handling.
-- `application/` and `persistence/`: empty, with `package-info.java` only.
-- Tests (`src/test/java/...`):
-  - `ArchitectureTest` (T-01)
-  - `api/HealthEndpointTest` (T-02)
-  - `api/MalformedRequestTest` (T-03)
-  - `api/FrameworkErrorTest` (T-04)
-  - `api/GlobalErrorHandlerTest` (supporting tests)
-
-  17 tests, all green.
-- Endpoints: `GET /actuator/health` only.
+  - `WorkflowController`, `RegisterWorkflowRequest`, `WorkflowResponse`.
+  - `ErrorResponse`, `ApiErrorCode` (HTTP-level codes), `GlobalErrorHandler` (the single status table).
+  - `JacksonConfig` (strict JSON), `WebConfig` (JSON whatever the `Accept` header says).
+- Tests (`src/test/java/...`), 105, all green:
+  - `ArchitectureTest` (T-01, T-09), `domain/DefinitionValidatorTest` (T-11 to T-23, T-26, T-27)
+  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `GlobalErrorHandlerTest` (supporting)
+- Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`.
 
 ## Known gaps and deferred work
-- No workflow behaviour yet. Out-of-scope items are listed in spec §7.
-- Slice 06:
-  - body size limit (NFR-7) with a standard-body error
-  - check the D-027 gaps (Spring 4xx errors without a code, filter errors reaching `/error`)
-  - add request context to the `unexpected_error` log line
-  - cap the path echoed in `ENDPOINT_NOT_FOUND`
-
-  These are tracked as GitHub issues labelled `deferred`.
+- No runs yet. Out-of-scope items are listed in spec §7.
+- Slice 06, tracked as GitHub issues labelled `deferred`:
+  - body size limit (NFR-7) with a standard-body error, and the D-027 gaps
+  - request context in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND`
+  - an encoded `/` or `\` in a URL gets Tomcat's HTML page
+  - measure line coverage of `domain` (NFR-19)
 
 ## Next step
-After the slice 00 PR is merged and tagged, start slice 01 in a fresh Claude Code session: `/research-slice 01-register`. Read `docs/features/00-skeleton/handoff.md` first.
+After the slice 01 PR is merged and tagged, start slice 02 in a fresh Claude Code session: `/research-slice 02-start-run`. Read `docs/features/01-register/handoff.md` first.
