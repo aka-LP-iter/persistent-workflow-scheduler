@@ -10,14 +10,14 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: `GlobalErrorHandlerTest` covers both enums (supporting). T-03 and T-04 unchanged
 - [x] Code written
 - [x] `./mvnw test` green (18 tests)
-- [x] Committed: `<hash>`
+- [x] Committed: `794b5e2`
 
 ## Phase 2: Definition types and field rules
-- [ ] Tests written: T-09, T-11, T-12, T-13, T-14 (duplicate only), T-15, T-16 (unit), T-22, T-27
-- [ ] Code written
-- [ ] T-09 checked against a deliberate `new` and a deliberate `::new` (not committed)
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-09, T-11, T-12, T-13, T-14 (duplicate only), T-15, T-16 (unit), T-22, T-27
+- [x] Code written
+- [x] T-09 checked against a deliberate `new` and a deliberate `::new` (not committed)
+- [x] `./mvnw test` green (52 tests)
+- [x] Committed: `<hash>`
 
 ## Phase 3: Dependency rules and cycles
 - [ ] Tests written: T-14 (plus a cycle), T-17, T-18, T-19, T-20 (unit), T-21, T-26
