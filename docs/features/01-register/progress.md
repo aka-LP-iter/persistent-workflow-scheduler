@@ -37,16 +37,18 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green (81 tests)
 - [x] T-25 green 3 times in a row
 - [x] Running app checked with `curl`: register, then read back
-- [x] Committed: `<hash>`
+- [x] Committed: `d115b94`
 
 ## Phase 6: Strict JSON (D-030, D-038)
-- [ ] Tests written: T-28, T-03 (new message)
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-28, T-03 (new message)
+- [x] Code written
+- [x] `./mvnw test` green (92 tests)
+- [x] Committed: the commit `slice-01: phase 6 strict JSON`
 
 ## Notes for a resuming session
-- Not started. Run Maven with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw ...`.
+- All six phases are done. Next: `/review-slice 01-register`.
+- The Spring context and its storage are shared between API test classes, so every test uses its own workflow name.
+- Run Maven with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw ...`.
 
 ## Deviations from plan
 - None.
