@@ -15,6 +15,10 @@ import java.util.regex.Pattern;
  */
 public final class DefinitionValidator {
 
+    private static final int MAX_STEPS = 1_000;
+    private static final int MAX_DEPENDENCIES_PER_STEP = 1_000;
+    private static final int MAX_ID_LENGTH = 128;
+
     // Flat on purpose: a repeated group for the inner spaces would recurse on very long values.
     private static final Pattern ALLOWED_CHARACTERS = Pattern.compile("[A-Za-z0-9._ -]+");
 
@@ -58,6 +62,9 @@ public final class DefinitionValidator {
         if (steps.isEmpty()) {
             problems.add(DetailCode.EMPTY_STEPS, "A workflow needs at least one step", "steps");
         }
+        if (steps.size() > MAX_STEPS) {
+            problems.add(DetailCode.LIMIT_EXCEEDED, "At most " + MAX_STEPS + " steps are allowed", "steps");
+        }
     }
 
     private static void checkSteps(
@@ -95,11 +102,18 @@ public final class DefinitionValidator {
                     "Only letters, digits, '.', '-', '_' and inner spaces are allowed, and not exactly '.' or '..'",
                     field);
         }
+        if (value.length() > MAX_ID_LENGTH) {
+            problems.add(DetailCode.LIMIT_EXCEEDED, "At most " + MAX_ID_LENGTH + " characters are allowed", field);
+        }
     }
 
     private static void checkDependencies(
             StepDefinitionDraft step, String field, Set<String> allStepIds, ValidationProblems problems) {
         List<String> dependencies = dependenciesOf(step);
+        if (new HashSet<>(dependencies).size() > MAX_DEPENDENCIES_PER_STEP) {
+            problems.add(DetailCode.LIMIT_EXCEEDED,
+                    "At most " + MAX_DEPENDENCIES_PER_STEP + " distinct dependencies are allowed", field);
+        }
         Set<String> seenDependencies = new HashSet<>();
         for (int i = 0; i < dependencies.size(); i++) {
             String dependency = dependencies.get(i);

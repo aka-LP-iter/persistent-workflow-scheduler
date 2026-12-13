@@ -23,13 +23,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-14 (plus a cycle), T-17, T-18, T-19, T-20 (unit), T-21, T-26
 - [x] Code written
 - [x] `./mvnw test` green (64 tests)
-- [x] Committed: `<hash>`
+- [x] Committed: `91a8d00`
 
 ## Phase 4: Size limits and the cap on details
-- [ ] Tests written: T-23
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-23
+- [x] Code written
+- [x] `./mvnw test` green (72 tests)
+- [x] Committed: `<hash>`
 
 ## Phase 5: Storage, service and endpoints
 - [ ] Tests written: T-10, T-16 (API), T-20 (API), T-24, T-25, T-29

@@ -3,22 +3,33 @@ package com.kjhaveri.scheduler.domain;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Collects the problems found in one draft, in the order they are added. */
+/**
+ * Collects the problems found in one draft, in the order they are added.
+ * Keeps the first {@value #MAX_REPORTED} and only counts the rest, so a response stays small (D-040).
+ */
 final class ValidationProblems {
 
-    private final List<ErrorDetail> details = new ArrayList<>();
+    private static final int MAX_REPORTED = 100;
+
+    private final List<ErrorDetail> reported = new ArrayList<>();
+    private int total;
 
     void add(DetailCode code, String message, String field) {
-        details.add(new ErrorDetail(code, message, field));
+        total++;
+        if (reported.size() < MAX_REPORTED) {
+            reported.add(new ErrorDetail(code, message, field));
+        }
     }
 
     boolean isEmpty() {
-        return details.isEmpty();
+        return total == 0;
     }
 
     DomainException toException() {
-        int total = details.size();
         String message = "Workflow definition has " + total + (total == 1 ? " problem" : " problems");
-        return new DomainException(ErrorCode.INVALID_WORKFLOW_DEFINITION, message, details);
+        if (total > MAX_REPORTED) {
+            message += "; the first " + MAX_REPORTED + " are listed";
+        }
+        return new DomainException(ErrorCode.INVALID_WORKFLOW_DEFINITION, message, reported);
     }
 }

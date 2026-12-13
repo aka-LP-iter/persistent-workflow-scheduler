@@ -7,14 +7,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.kjhaveri.scheduler.domain.DetailCode.DEPENDENCY_CYCLE;
 import static com.kjhaveri.scheduler.domain.DetailCode.DUPLICATE_STEP_ID;
 import static com.kjhaveri.scheduler.domain.DetailCode.EMPTY_STEPS;
 import static com.kjhaveri.scheduler.domain.DetailCode.INVALID_CHARACTER;
 import static com.kjhaveri.scheduler.domain.DetailCode.INVALID_MAX_ATTEMPTS;
+import static com.kjhaveri.scheduler.domain.DetailCode.LIMIT_EXCEEDED;
 import static com.kjhaveri.scheduler.domain.DetailCode.PRIORITY_REQUIRED;
 import static com.kjhaveri.scheduler.domain.DetailCode.SELF_DEPENDENCY;
 import static com.kjhaveri.scheduler.domain.DetailCode.STEP_ID_REQUIRED;
@@ -228,6 +233,104 @@ class DefinitionValidatorTest {
                 tuple(DEPENDENCY_CYCLE, null));
     }
 
+    // --- Limits ---
+
+    @Test
+    @DisplayName("T-23 exactly at every limit is accepted")
+    void atTheLimits() {
+        List<StepDefinitionDraft> steps = steps(999);
+        steps.add(new StepDefinitionDraft("x".repeat(128), 1, 1, stepIds(999)));
+
+        WorkflowDefinition definition = validator.validate(new WorkflowDefinitionDraft("w".repeat(128), steps));
+
+        assertThat(definition.steps()).hasSize(1_000);
+    }
+
+    @Test
+    @DisplayName("T-23 1,001 steps is LIMIT_EXCEEDED")
+    void tooManySteps() {
+        assertProblems(new WorkflowDefinitionDraft("wf", steps(1_001)), tuple(LIMIT_EXCEEDED, "steps"));
+    }
+
+    @Test
+    @DisplayName("T-23 1,000 distinct dependencies are within the limit, 1,001 are LIMIT_EXCEEDED")
+    void tooManyDependencies() {
+        // More than 1,000 other steps are needed to list 1,001 valid dependencies, so "steps" is over the limit too.
+        List<StepDefinitionDraft> atLimit = steps(1_001);
+        atLimit.add(new StepDefinitionDraft("last", 1, 1, stepIds(1_000)));
+        assertProblems(new WorkflowDefinitionDraft("wf", atLimit), tuple(LIMIT_EXCEEDED, "steps"));
+
+        List<StepDefinitionDraft> overLimit = steps(1_001);
+        overLimit.add(new StepDefinitionDraft("last", 1, 1, stepIds(1_001)));
+        assertProblems(new WorkflowDefinitionDraft("wf", overLimit),
+                tuple(LIMIT_EXCEEDED, "steps"),
+                tuple(LIMIT_EXCEEDED, "steps[1001].dependencies"));
+    }
+
+    @Test
+    @DisplayName("T-23 1,001 dependency entries with 1,000 or fewer distinct are accepted")
+    void manyRepeatedDependencies() {
+        WorkflowDefinition definition = validator.validate(
+                workflow(step("a"), new StepDefinitionDraft("b", 1, 1, Collections.nCopies(1_001, "a"))));
+
+        assertThat(definition.steps().get(1).dependencies()).containsExactly("a");
+    }
+
+    @Test
+    @DisplayName("T-23 a 129-character workflowName or stepId is LIMIT_EXCEEDED")
+    void tooLongNames() {
+        String tooLong = "x".repeat(129);
+
+        assertProblems(new WorkflowDefinitionDraft(tooLong, List.of(step(tooLong), step("a", tooLong))),
+                tuple(LIMIT_EXCEEDED, "workflowName"),
+                tuple(LIMIT_EXCEEDED, "steps[0].stepId"));
+    }
+
+    @Test
+    @DisplayName("T-23 exceeding a limit does not hide other problems, and no message repeats a very long stepId")
+    void limitPlusOtherProblems() {
+        String veryLong = "x".repeat(100_000) + "/";
+        WorkflowDefinitionDraft draft = workflow(
+                step(veryLong, veryLong, "ghost"), new StepDefinitionDraft(veryLong, null, 0, null));
+
+        assertProblems(draft,
+                tuple(INVALID_CHARACTER, "steps[0].stepId"),
+                tuple(LIMIT_EXCEEDED, "steps[0].stepId"),
+                tuple(SELF_DEPENDENCY, "steps[0].dependencies[0]"),
+                tuple(UNKNOWN_DEPENDENCY, "steps[0].dependencies[1]"),
+                tuple(INVALID_CHARACTER, "steps[1].stepId"),
+                tuple(LIMIT_EXCEEDED, "steps[1].stepId"),
+                tuple(DUPLICATE_STEP_ID, "steps[1].stepId"),
+                tuple(PRIORITY_REQUIRED, "steps[1].priority"),
+                tuple(INVALID_MAX_ATTEMPTS, "steps[1].maxAttempts"));
+        assertThat(rejectionOf(draft).details()).extracting(ErrorDetail::message)
+                .allSatisfy(message -> assertThat(message).hasSizeLessThan(200));
+    }
+
+    @Test
+    @DisplayName("T-23 more than 100 problems returns the first 100 and the total in the message")
+    void moreThanOneHundredProblems() {
+        DomainException exception = rejectionOf(
+                new WorkflowDefinitionDraft("wf", Collections.nCopies(40, null)));
+
+        assertThat(exception.details()).hasSize(100);
+        assertThat(exception.details().getLast().field()).isEqualTo("steps[33].stepId");
+        assertThat(exception).hasMessage("Workflow definition has 120 problems; the first 100 are listed");
+    }
+
+    @Test
+    @DisplayName("T-23 exactly 100 problems are all returned")
+    void exactlyOneHundredProblems() {
+        List<StepDefinitionDraft> steps = stepIds(100).stream()
+                .map(stepId -> new StepDefinitionDraft(stepId, null, 1, null))
+                .toList();
+
+        DomainException exception = rejectionOf(new WorkflowDefinitionDraft("wf", steps));
+
+        assertThat(exception.details()).hasSize(100);
+        assertThat(exception).hasMessage("Workflow definition has 100 problems");
+    }
+
     // --- Result ---
 
     @Test
@@ -257,6 +360,15 @@ class DefinitionValidatorTest {
 
     private static StepDefinitionDraft step(String stepId, String... dependencies) {
         return new StepDefinitionDraft(stepId, 1, 1, Arrays.asList(dependencies));
+    }
+
+    /** {@code s0}, {@code s1}, ... */
+    private static List<String> stepIds(int count) {
+        return IntStream.range(0, count).mapToObj(i -> "s" + i).toList();
+    }
+
+    private static List<StepDefinitionDraft> steps(int count) {
+        return stepIds(count).stream().map(stepId -> step(stepId)).collect(Collectors.toCollection(ArrayList::new));
     }
 
     private static WorkflowDefinitionDraft workflow(StepDefinitionDraft... steps) {
