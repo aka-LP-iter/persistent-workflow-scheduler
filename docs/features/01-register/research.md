@@ -12,7 +12,7 @@ status: draft
 What does this slice need to build, and what in the current code and docs does it depend on?
 
 ## Summary
-Slice 00 left a walking skeleton: the error model (`ErrorCode`, `DetailCode`, `ErrorDetail`, `DomainException`), the standard error body and `GlobalErrorHandler`, plus empty `application/` and `persistence/` packages. Nothing about workflows exists yet. This slice adds the definition records, a `DefinitionValidator` that collects every §4.1 problem and detects cycles with Kahn's algorithm, the `WorkflowDefinitionRepository` port with an in-memory `putIfAbsent` implementation, a thin application service, and `POST /workflows`. `priority` is required (D-029, which supersedes D-026 after this research was first reviewed), so the validator also reports `PRIORITY_REQUIRED`, a detail code the code does not have yet. An interview with the human settled most open questions (D-030 to D-036) and added `GET /workflows/{workflowName}` to the slice. One question is still open, see the end of this file.
+Slice 00 left a walking skeleton: the error model (`ErrorCode`, `DetailCode`, `ErrorDetail`, `DomainException`), the standard error body and `GlobalErrorHandler`, plus empty `application/` and `persistence/` packages. Nothing about workflows exists yet. This slice adds the definition records, a `DefinitionValidator` that collects every §4.1 problem and detects cycles with Kahn's algorithm, the `WorkflowDefinitionRepository` port with an in-memory `putIfAbsent` implementation, a thin application service, and `POST /workflows`. `priority` is required (D-029, which supersedes D-026 after this research was first reviewed), so the validator also reports `PRIORITY_REQUIRED`, a detail code the code does not have yet. An interview with the human settled most open questions (D-030 to D-036) and added `GET /workflows/{workflowName}` to the slice. A later audit of every active decision found five changes to make before planning and four items for later slices, see "Decision audit". They are proposals until the human approves them.
 
 ## Relevant rules
 - spec §1: glossary. Use "workflow definition", "step definition", `stepId`, `priority`, `maxAttempts`, `dependencies` in names.
@@ -101,30 +101,67 @@ No state-machine rules apply: this slice creates no runs or step states.
 
 ## Risks and open questions
 
-### Still open
-1. **OPEN: how to keep `WorkflowDefinition` always valid.** A record's canonical constructor is as visible as the record, so any code can skip the validator. The human asked to keep this open and research it against SOLID and known design patterns.
+### Decision audit (2026-12-13)
+Every active decision was checked for soundness, scaling and SOLID. Claims marked "tested" come from a throwaway prototype on this project's versions, not from code in this repo. Nothing here changes a decision until the human approves it.
 
-   | Option | Pattern | For | Against |
-   |---|---|---|---|
-   | A. Record with basic guards, plus an ArchUnit rule that only `DefinitionValidator` calls its constructor | "Parse, don't validate": a draft goes in, a valid type comes out | Single responsibility: the record holds data, the validator holds the rules. Keeps records (AGENTS.md). The build fails on misuse. | Enforced by a test, not the compiler |
-   | B. Final class with a package-private constructor | Static factory | The compiler blocks `api`, `application` and `persistence` | Other `domain` classes can still call it. More code, and not a record |
-   | C. The record's constructor runs all the rules | Self-validating value object | Can never be invalid | Mixes data and rules in one type (weakens single responsibility). Still needs the draft to collect all errors |
-   | D. A list of small rule classes inside the validator | Specification / Strategy | Open/closed: add a rule without editing others | Doesn't answer who may build a definition, so it only complements A to C. AGENTS.md (YAGNI) warns against generic frameworks |
+**Change before `/plan-slice` (slice 01)**
 
-   Current leaning: **A**, with each rule as a private method in the validator. ArchUnit 1.5.1 has the needed API (`constructors()…should().onlyBeCalled().byClassesThat()`, checked in the jar). `ArchitectureTest` already excludes test classes, so tests could still build definitions directly. To settle before or during `/plan-slice`.
+| ID | Decision | Problem | Proposed change |
+|---|---|---|---|
+| A-1 | D-031 | **Doesn't scale.** One detail per violation with no upper bound: a 1 MB body of empty steps produced a 99 MB response (tested). The NFR-7 body limit does not prevent this. | Return at most 100 details, and give the total in `message`. The validator counts further problems but doesn't store them. |
+| A-2 | D-027, D-028 | **Breaks single responsibility and layering.** `domain/ErrorCode.java:9-15` holds HTTP concepts (`METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `ENDPOINT_NOT_FOUND`, `MALFORMED_REQUEST`) and `INTERNAL_ERROR`. The domain would change because the transport changes. ArchUnit can't see this, since it only checks imports. | Move those five to an enum in `api`. `ErrorCode` keeps business codes only. Response bodies stay the same. |
+| A-3 | D-034 (open part) | Any code can construct a `WorkflowDefinition` and skip the validator. | Option A below. |
+| A-4 | design §2 | `DefinitionValidator` has two reasons to change: the field rules and the graph algorithm. AGENTS.md asks for one. | Put Kahn's algorithm in its own `CycleDetector` class, called by the validator. No interface and no rule framework (YAGNI). |
+| A-5 | D-010, D-021 | `maxAttempts` has no upper limit and retries are immediate. A high-priority step that always fails is offered first on every claim, so it can hold up the other steps almost forever. | Cap `maxAttempts` at 100, reported as `LIMIT_EXCEEDED`. |
 
-### Risks for the plan
-- **Strict JSON (D-030) needs two kinds of configuration.** Tested with the project's Jackson 3.1.8:
-  - Disabling `ALLOW_COERCION_OF_SCALARS` and `ACCEPT_FLOAT_AS_INT` rejects `"10"`, `""`, `1.5` and `1.0` for numbers. Boot exposes these under `spring.jackson.mapper` and `spring.jackson.deserialization`.
-  - Text fields still turn `123` into `"123"` with those settings. That needs a coercion config for `LogicalType.Textual`, through a `JsonMapperBuilderCustomizer` bean.
-  - `@WebMvcTest` does not include that customizer bean by default, so those tests must `@Import` it. Otherwise they run with looser JSON rules than the real app.
-- **Unknown fields (D-035)** need `FAIL_ON_UNKNOWN_PROPERTIES`, which is off by default in Jackson 3 (tested). Boot exposes it under `spring.jackson.deserialization`.
-- **The `MALFORMED_REQUEST` message** (`GlobalErrorHandler.java:29`) says "not valid JSON or has wrong types", which doesn't cover an unknown field. The plan should reword it and update `MalformedRequestTest`, which checks the exact text.
-- **Nullable fields.** `priority` and `maxAttempts` must be `Integer` in the DTO. With `int`, a missing or `null` value fails as `MALFORMED_REQUEST` (tested) instead of `PRIORITY_REQUIRED` or `INVALID_MAX_ATTEMPTS`. T-15 and T-16 cover this.
-- **Null elements.** `List.copyOf` and `Set.copyOf` throw on `null`, so the drafts must tolerate `null` entries in `steps` and `dependencies` (D-031). `Set.copyOf` also loses order, which D-034 needs.
-- **T-25** runs real threads through MockMvc in the full application context, with a `CountDownLatch` start gate, three times before declaring done.
-- **NFR-7 (1 MB body)** stays in slice 06.
-- **Encoded slashes in URLs** still get Tomcat's HTML 400 page instead of the standard error body (tested). D-032 stops such names from being registered but doesn't change that page. It is one more gap for slice 06 to check alongside D-027.
+Also add "Draft" to the spec §1 glossary, because AGENTS.md requires class names to use glossary terms.
+
+**For later slices**
+
+| ID | Decision | Problem | Pick up in |
+|---|---|---|---|
+| A-6 | D-003, design §4 | `withRunLock` creates the lock before it looks up the run, so every request with an unknown `runId` would leave a lock in memory forever. Create the lock when the run starts, and return 404 if there is none. | 02 |
+| A-7 | D-015 | `run-N` comes from a counter in one process. With several instances, or after a restart with a database, ids collide. design §8.1 doesn't mention it. Fine for this version. Add a database sequence to §8.1. | 02 |
+| A-8 | NFR-6 | `requestId` and `workerId` are limited to 128 characters, but no error code covers a value that is too long. `workerId` is also written to log lines, so a line break in it could forge an entry. | 02 and 03 |
+| A-9 | D-003 | The application layer uses an in-process lock directly, a mild dependency inversion gap. It is acceptable because `withRunLock` is the only place to change, but design §8.1 should say that this method changes as well as the repositories. | 02 |
+
+**Sound, with a known limit**
+
+| Decision | Why it holds | Known limit |
+|---|---|---|
+| D-002 storage ports | Dependency inversion at a real boundary | Runs are never removed, so memory grows until restart |
+| D-004, D-016 | Derived run status can't drift. Blocking visits each step once | None at 1,000 steps |
+| D-005, D-006, D-033 | `putIfAbsent` and the idempotency map become unique constraints in SQL. After a lost `201`, a client can `GET` the definition | The run must be saved before its idempotency key becomes visible |
+| D-018, D-019 | Documented, with leases as the next step | A worker can't tell a lost reply from a rejected completion |
+| D-021, NFR-8 | Cycle detection took 2 ms at about 155,000 dependencies and 9 ms at 499,500, the most an acyclic graph can have (tested) | The 1 MB body limit is reached well before 1,000 × 1,000 dependencies |
+| D-030, D-035 | Catch client mistakes early | A client using a new optional field fails against an older server during a rolling deploy |
+| D-032, D-036 | One character rule, in one place | Loosening it later is easy, tightening it is not |
+
+The other active decisions (D-001, D-007 to D-009, D-011 to D-014, D-017, D-020, D-022 to D-024, D-029) showed no design or scaling problem.
+
+**A-3 options: keeping `WorkflowDefinition` always valid**
+
+| Option | Pattern | For | Against |
+|---|---|---|---|
+| **A. Record, plus an ArchUnit rule that only `DefinitionValidator` calls its constructor (recommended)** | Parse, don't validate | The record holds data and the validator holds the rules. Keeps records. The rule passes on valid code and fails on misuse (tested) | Enforced by a test, not the compiler |
+| B. Final class, package-private constructor | Static factory | Enforced by the compiler | Other `domain` classes can still call it. A database adapter in `persistence` couldn't rebuild stored definitions |
+| C. The constructor runs all the rules | Self-validating value object | Can never be invalid | Mixes data and rules. If a rule is tightened later, stored definitions that break it can no longer be loaded |
+| D. One class per rule | Specification / Strategy | Open/closed | Doesn't control who builds a definition. More structure than eleven fixed rules need |
+
+Option A also fits the PostgreSQL path: the database adapter is added to the rule as a second allowed caller.
+
+### Plan risks tested and closed
+These are now instructions for the plan, not open risks.
+- **Strict JSON (D-030, D-035):** three settings in `application.properties` (`spring.jackson.mapper.allow-coercion-of-scalars=false`, `spring.jackson.deserialization.accept-float-as-int=false`, `spring.jackson.deserialization.fail-on-unknown-properties=true`), plus a `JsonMapperBuilderCustomizer` bean that makes `LogicalType.Textual` fail on integer, float and boolean input. All wrong types and unknown fields returned 400, and the 17 existing tests still passed.
+- **Test type:** use `@SpringBootTest` with `@AutoConfigureMockMvc` for the `/workflows` tests. A plain `@WebMvcTest` skips the bean and accepted `"stepId": 123`.
+- **Null handling:** with `Integer` fields and plain lists in the DTO, missing and `null` values and `null` list entries reach the application as `null`. Do not use `List.copyOf` or `Set.copyOf` on draft data, because both throw on `null`.
+- **Dependency order (D-034):** wrap a `LinkedHashSet`. `Set.copyOf` loses the order.
+- **T-25:** 20 threads through MockMvc gave one 201 and nineteen 409s in 20 out of 20 repeats.
+- **`MALFORMED_REQUEST` message:** reword `GlobalErrorHandler.java:29` to "Request body is not valid JSON, has wrong types, or has unknown fields", and update `MalformedRequestTest`, which checks the exact text.
+
+### Accepted until slice 06
+- There is no body size limit yet (NFR-7): a 20 MB request was accepted (tested).
+- An encoded `/` or `\` in a URL gets Tomcat's HTML 400 page instead of the standard error body (tested).
 
 ### Resolved
 - The design §5 conflict about `priority` and the T-16 scope question: D-029.
