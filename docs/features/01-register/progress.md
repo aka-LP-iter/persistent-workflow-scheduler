@@ -7,10 +7,10 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] D-046 and the docs it affects committed (commit `slice-01: plan approved, D-046 ...`)
 
 ## Phase 1: Split the error codes (D-041)
-- [ ] Tests written: `GlobalErrorHandlerTest` covers both enums (supporting). T-03 and T-04 unchanged
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: `GlobalErrorHandlerTest` covers both enums (supporting). T-03 and T-04 unchanged
+- [x] Code written
+- [x] `./mvnw test` green (18 tests)
+- [x] Committed: `<hash>`
 
 ## Phase 2: Definition types and field rules
 - [ ] Tests written: T-09, T-11, T-12, T-13, T-14 (duplicate only), T-15, T-16 (unit), T-22, T-27

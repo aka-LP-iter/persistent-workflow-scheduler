@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.util.Collections;
-import java.util.EnumMap;
 import java.util.Map;
+
+import static java.util.Map.entry;
 
 /**
  * Turns every error into the standard {@link ErrorResponse} (design §6).
@@ -28,20 +28,25 @@ public class GlobalErrorHandler {
 
     static final String MALFORMED_REQUEST_MESSAGE = "Request body is not valid JSON or has wrong types";
 
-    /** The single ErrorCode → HTTP status table. Every ErrorCode must have an entry. */
-    private static final Map<ErrorCode, HttpStatus> STATUS_BY_CODE;
+    /** The single error code → HTTP status table. Every ErrorCode and ApiErrorCode must have an entry. */
+    private static final Map<Enum<?>, HttpStatus> STATUS_BY_CODE = Map.ofEntries(
+            entry(ErrorCode.INVALID_WORKFLOW_DEFINITION, HttpStatus.BAD_REQUEST),
 
-    static {
-        Map<ErrorCode, HttpStatus> table = new EnumMap<>(ErrorCode.class);
-        table.put(ErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST);
-        table.put(ErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND);
-        table.put(ErrorCode.METHOD_NOT_ALLOWED, HttpStatus.METHOD_NOT_ALLOWED);
-        table.put(ErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
-        table.put(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR);
-        STATUS_BY_CODE = Collections.unmodifiableMap(table);
-    }
+            entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
+            entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),
+            entry(ApiErrorCode.METHOD_NOT_ALLOWED, HttpStatus.METHOD_NOT_ALLOWED),
+            entry(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+            entry(ApiErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR));
 
     static HttpStatus statusFor(ErrorCode code) {
+        return lookUpStatus(code);
+    }
+
+    static HttpStatus statusFor(ApiErrorCode code) {
+        return lookUpStatus(code);
+    }
+
+    private static HttpStatus lookUpStatus(Enum<?> code) {
         HttpStatus status = STATUS_BY_CODE.get(code);
         if (status == null) {
             throw new IllegalStateException("No HTTP status mapped for " + code);
@@ -56,27 +61,27 @@ public class GlobalErrorHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException exception) {
-        return respond(ErrorCode.MALFORMED_REQUEST, MALFORMED_REQUEST_MESSAGE);
+        return respond(ApiErrorCode.MALFORMED_REQUEST, MALFORMED_REQUEST_MESSAGE);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorResponse> handleUnknownPath(NoResourceFoundException exception) {
-        return respond(ErrorCode.ENDPOINT_NOT_FOUND, "No endpoint for " + exception.getHttpMethod() + " /" + exception.getResourcePath());
+        return respond(ApiErrorCode.ENDPOINT_NOT_FOUND, "No endpoint for " + exception.getHttpMethod() + " /" + exception.getResourcePath());
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     ResponseEntity<ErrorResponse> handleWrongMethod(HttpRequestMethodNotSupportedException exception) {
-        return ResponseEntity.status(statusFor(ErrorCode.METHOD_NOT_ALLOWED))
+        return ResponseEntity.status(statusFor(ApiErrorCode.METHOD_NOT_ALLOWED))
                 .headers(exception.getHeaders())
-                .body(ErrorResponse.of(ErrorCode.METHOD_NOT_ALLOWED.name(),
+                .body(ErrorResponse.of(ApiErrorCode.METHOD_NOT_ALLOWED.name(),
                         "Method " + exception.getMethod() + " is not supported for this endpoint"));
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
-        return ResponseEntity.status(statusFor(ErrorCode.UNSUPPORTED_MEDIA_TYPE))
+        return ResponseEntity.status(statusFor(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE))
                 .headers(exception.getHeaders())
-                .body(ErrorResponse.of(ErrorCode.UNSUPPORTED_MEDIA_TYPE.name(), "Content type must be application/json"));
+                .body(ErrorResponse.of(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE.name(), "Content type must be application/json"));
     }
 
     /**
@@ -90,10 +95,10 @@ public class GlobalErrorHandler {
             throw exception;
         }
         log.error("event=unexpected_error", exception);
-        return respond(ErrorCode.INTERNAL_ERROR, "Unexpected server error");
+        return respond(ApiErrorCode.INTERNAL_ERROR, "Unexpected server error");
     }
 
-    private static ResponseEntity<ErrorResponse> respond(ErrorCode code, String message) {
+    private static ResponseEntity<ErrorResponse> respond(ApiErrorCode code, String message) {
         return ResponseEntity.status(statusFor(code)).body(ErrorResponse.of(code.name(), message));
     }
 }

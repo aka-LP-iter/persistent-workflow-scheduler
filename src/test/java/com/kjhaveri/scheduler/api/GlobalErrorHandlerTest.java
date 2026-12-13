@@ -26,19 +26,26 @@ class GlobalErrorHandlerTest {
         assertThat(GlobalErrorHandler.statusFor(code)).isNotNull();
     }
 
+    @ParameterizedTest
+    @EnumSource(ApiErrorCode.class)
+    @DisplayName("every ApiErrorCode has an HTTP status in the single status table")
+    void everyApiErrorCodeHasStatus(ApiErrorCode code) {
+        assertThat(GlobalErrorHandler.statusFor(code)).isNotNull();
+    }
+
     @Test
     @DisplayName("DomainException maps to its status and keeps details in order")
     void domainExceptionBodyKeepsDetails() {
         var details = List.of(
                 new ErrorDetail(DetailCode.EMPTY_STEPS, "first", "steps"),
                 new ErrorDetail(DetailCode.DEPENDENCY_CYCLE, "second", null));
-        var exception = new DomainException(ErrorCode.MALFORMED_REQUEST, "bad input", details);
+        var exception = new DomainException(ErrorCode.INVALID_WORKFLOW_DEFINITION, "bad input", details);
 
         ResponseEntity<ErrorResponse> response = handler.handleDomainException(exception);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isEqualTo(new ErrorResponse(
-                "MALFORMED_REQUEST",
+                "INVALID_WORKFLOW_DEFINITION",
                 "bad input",
                 List.of(new ErrorResponse.Detail("EMPTY_STEPS", "first", "steps"),
                         new ErrorResponse.Detail("DEPENDENCY_CYCLE", "second", null))));
@@ -47,7 +54,7 @@ class GlobalErrorHandlerTest {
     @Test
     @DisplayName("DomainException details are an unmodifiable copy")
     void domainExceptionDetailsAreUnmodifiable() {
-        var exception = new DomainException(ErrorCode.MALFORMED_REQUEST, "bad input");
+        var exception = new DomainException(ErrorCode.INVALID_WORKFLOW_DEFINITION, "bad input");
 
         assertThat(exception.details()).isEmpty();
         assertThat(exception.details()).isUnmodifiable();
