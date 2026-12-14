@@ -4,7 +4,9 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.net.URI;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -121,15 +124,20 @@ class RunApiTest {
         startWithRequestId("t33-long", "x".repeat(128)).andExpect(status().isCreated());
     }
 
-    @Test
-    @DisplayName("T-34 an unknown workflow is WORKFLOW_NOT_FOUND, whatever the requestId, without repeating the name")
-    void unknownWorkflow() throws Exception {
-        for (String requestId : new String[] {"r1", "  ", "x".repeat(129)}) {
-            startWithRequestId(UNKNOWN_WORKFLOW, requestId)
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("WORKFLOW_NOT_FOUND"))
-                    .andExpect(jsonPath("$.message").value("No workflow has this name"));
-        }
+    @ParameterizedTest(name = "T-34 an unknown workflow with a {0} requestId is WORKFLOW_NOT_FOUND, without repeating the name")
+    @MethodSource("validAndInvalidRequestIds")
+    void unknownWorkflow(String description, String requestId) throws Exception {
+        startWithRequestId(UNKNOWN_WORKFLOW, requestId)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("WORKFLOW_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("No workflow has this name"));
+    }
+
+    private static Stream<Arguments> validAndInvalidRequestIds() {
+        return Stream.of(
+                Arguments.of("valid", "r1"),
+                Arguments.of("blank", "  "),
+                Arguments.of("too long", "x".repeat(129)));
     }
 
     // D-030 and D-048; the unknown workflow shows that the body is parsed before any other check (D-049).

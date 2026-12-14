@@ -20,6 +20,7 @@ public class InMemoryRunRepository implements RunRepository {
     @Override
     public CreateResult createIfAbsent(String workflowName, String requestId, Supplier<Run> newRun) {
         AtomicBoolean created = new AtomicBoolean();
+        // Keep the callback short: while it runs, starts whose keys share a map bin wait for it.
         String runId = runIdsByKey.computeIfAbsent(new IdempotencyKey(workflowName, requestId), key -> {
             Run run = newRun.get();
             runsById.put(run.runId(), run); // before the key is published

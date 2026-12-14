@@ -39,10 +39,10 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Each new test shown to fail on the bug it guards against (not committed)
 - [x] `./mvnw test` green (241 tests)
 - [x] Committed: the commit `slice-02: fix review findings 1 and 2`
-- [ ] Nits 3 to 5: not fixed
+- [x] Nits 3 to 5 fixed: the commit `slice-02: fix review nits` (message text, test structure and a comment; 243 tests)
 
 ## Notes for a resuming session
-- All four phases, the review and the fixes for findings 1 and 2 are done. Next: `/close-slice 02-start-run`.
+- All four phases, the review and its fixes are done. Next: `/close-slice 02-start-run`.
 
 ## Deviations from plan
 - None.

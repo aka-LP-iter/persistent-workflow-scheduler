@@ -23,7 +23,7 @@ class MalformedRequestTest {
 
     /** Written out, not taken from GlobalErrorHandler, so a change to the API text is noticed. */
     private static final String EXPECTED_MESSAGE =
-            "Request body is not valid JSON, has wrong types, or has unknown or repeated fields";
+            "Request body is not valid JSON, or has wrong types, repeated fields, or unknown fields where they are not allowed";
 
     @Autowired
     private MockMvc mockMvc;
