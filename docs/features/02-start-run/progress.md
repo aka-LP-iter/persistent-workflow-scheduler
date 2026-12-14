@@ -7,10 +7,10 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] D-051, D-052 and the docs they affect committed (commit `slice-02: plan approved, D-051 ...`)
 
 ## Phase 1: Run aggregate and the requestId rule
-- [ ] Tests written: T-36 (unit), `IdRulesTest` (supporting T-33)
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-36 (unit), `IdRulesTest` (supporting T-33)
+- [x] Code written
+- [x] `./mvnw test` green
+- [x] Committed: the commit `slice-02: phase 1 Run aggregate and the requestId rule`
 
 ## Phase 2: Storage, locks and idempotent start
 - [ ] Tests written: T-35, and 20 different pairs at once (supporting)
@@ -34,7 +34,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Nothing started yet.
+- Phase 1 is done (118 tests). Next: phase 2.
 
 ## Deviations from plan
 - None.

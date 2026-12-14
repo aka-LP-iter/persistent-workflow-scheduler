@@ -17,7 +17,6 @@ public final class DefinitionValidator {
 
     private static final int MAX_STEPS = 1_000;
     private static final int MAX_DEPENDENCIES_PER_STEP = 1_000;
-    private static final int MAX_ID_LENGTH = 128;
 
     // Flat on purpose: a repeated group for the inner spaces would recurse on very long values.
     private static final Pattern ALLOWED_CHARACTERS = Pattern.compile("[A-Za-z0-9._ -]+");
@@ -51,7 +50,7 @@ public final class DefinitionValidator {
     }
 
     private static void checkWorkflowName(String workflowName, ValidationProblems problems) {
-        if (isMissing(workflowName)) {
+        if (IdRules.isMissing(workflowName)) {
             problems.add(DetailCode.WORKFLOW_NAME_REQUIRED, "workflowName is required", "workflowName");
             return;
         }
@@ -85,7 +84,7 @@ public final class DefinitionValidator {
     }
 
     private static void checkStepId(String stepId, String field, Set<String> seenStepIds, ValidationProblems problems) {
-        if (isMissing(stepId)) {
+        if (IdRules.isMissing(stepId)) {
             problems.add(DetailCode.STEP_ID_REQUIRED, "stepId is required", field);
             return;
         }
@@ -102,8 +101,8 @@ public final class DefinitionValidator {
                     "Only letters, digits, '.', '-', '_' and inner spaces are allowed, and not exactly '.' or '..'",
                     field);
         }
-        if (value.length() > MAX_ID_LENGTH) {
-            problems.add(DetailCode.LIMIT_EXCEEDED, "At most " + MAX_ID_LENGTH + " characters are allowed", field);
+        if (IdRules.isTooLong(value)) {
+            problems.add(DetailCode.LIMIT_EXCEEDED, "At most " + IdRules.MAX_LENGTH + " characters are allowed", field);
         }
     }
 
@@ -135,7 +134,7 @@ public final class DefinitionValidator {
             List<StepDefinitionDraft> steps, Set<String> allStepIds, ValidationProblems problems) {
         Map<String, Set<String>> dependenciesByStepId = new LinkedHashMap<>();
         for (StepDefinitionDraft step : steps) {
-            if (isMissing(step.stepId())) {
+            if (IdRules.isMissing(step.stepId())) {
                 continue;
             }
             Set<String> knownDependencies = new HashSet<>(dependenciesOf(step));
@@ -156,7 +155,7 @@ public final class DefinitionValidator {
     private static Set<String> presentStepIds(List<StepDefinitionDraft> steps) {
         Set<String> stepIds = new HashSet<>();
         for (StepDefinitionDraft step : steps) {
-            if (!isMissing(step.stepId())) {
+            if (!IdRules.isMissing(step.stepId())) {
                 stepIds.add(step.stepId());
             }
         }
@@ -169,10 +168,6 @@ public final class DefinitionValidator {
                 && !value.endsWith(" ")
                 && !value.equals(".")
                 && !value.equals("..");
-    }
-
-    private static boolean isMissing(String value) {
-        return value == null || value.isBlank();
     }
 
     /** Only called on a step without problems. */

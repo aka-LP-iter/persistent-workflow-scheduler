@@ -34,6 +34,9 @@ public class GlobalErrorHandler {
             entry(ErrorCode.INVALID_WORKFLOW_DEFINITION, HttpStatus.BAD_REQUEST),
             entry(ErrorCode.WORKFLOW_ALREADY_EXISTS, HttpStatus.CONFLICT),
             entry(ErrorCode.WORKFLOW_NOT_FOUND, HttpStatus.NOT_FOUND),
+            entry(ErrorCode.REQUEST_ID_REQUIRED, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.ID_TOO_LONG, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.RUN_NOT_FOUND, HttpStatus.NOT_FOUND),
 
             entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),
