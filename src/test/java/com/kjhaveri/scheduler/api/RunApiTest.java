@@ -10,11 +10,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.net.URI;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -123,6 +128,41 @@ class RunApiTest {
         start(UNKNOWN_WORKFLOW, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    // --- Run summary ---
+
+    @Test
+    @DisplayName("T-36 the Location of a new run serves its summary: steps sorted by stepId, pending and never claimed")
+    void summaryOfNewRun() throws Exception {
+        registerWorkflow("t36");
+        ResultActions started = startWithRequestId("t36", "r1").andExpect(status().isCreated());
+        String location = started.andReturn().getResponse().getHeader("Location");
+
+        mockMvc.perform(get(URI.create(location)))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {
+                          "runId": "%s",
+                          "workflowName": "t36",
+                          "runStatus": "running",
+                          "steps": [
+                            {"stepId": "B", "status": "pending", "attemptCount": 0, "lastWorkerId": null},
+                            {"stepId": "a", "status": "pending", "attemptCount": 0, "lastWorkerId": null},
+                            {"stepId": "b", "status": "pending", "attemptCount": 0, "lastWorkerId": null}
+                          ]
+                        }
+                        """.formatted(runIdOf(started)), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @DisplayName("T-37 the summary of an unknown run is RUN_NOT_FOUND, without repeating the id")
+    void unknownRun() throws Exception {
+        mockMvc.perform(get("/runs/no-such-run"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RUN_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("No run has this id"))
+                .andExpect(jsonPath("$.details").doesNotExist());
     }
 
     // --- Helpers ---

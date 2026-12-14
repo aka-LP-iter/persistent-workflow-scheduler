@@ -6,13 +6,14 @@ import com.kjhaveri.scheduler.domain.IdRules;
 import com.kjhaveri.scheduler.domain.Run;
 import com.kjhaveri.scheduler.domain.RunRepository;
 import com.kjhaveri.scheduler.domain.RunStatus;
+import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.WorkflowDefinition;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
-/** Starts runs. Every access to an existing run goes through its lock (D-003). */
+/** Starts runs and reads their summary. Every access to an existing run goes through its lock (D-003). */
 @Service
 public class RunService {
 
@@ -38,6 +39,10 @@ public class RunService {
         // A repeated request can find a run that another thread is changing, so the status is read under the lock.
         RunStatus status = withRunLock(result.runId(), Run::status);
         return new StartedRun(result.runId(), workflowName, status, result.created());
+    }
+
+    public RunSummary getSummary(String runId) {
+        return withRunLock(runId, Run::summary);
     }
 
     private Run newRun(String requestId, WorkflowDefinition definition) {

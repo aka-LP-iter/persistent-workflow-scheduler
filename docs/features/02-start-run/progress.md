@@ -27,14 +27,14 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Committed: the commit `slice-02: phase 3 start run endpoint`
 
 ## Phase 4: GET /runs/{runId}
-- [ ] Tests written: T-36 (API), T-37
-- [ ] Code written
-- [ ] Start and summary checked with `curl` against the running service
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-36 (API), T-37
+- [x] Code written
+- [x] Start and summary checked with `curl` against the running service
+- [x] `./mvnw test` green
+- [x] Committed: the commit `slice-02: phase 4 run summary endpoint`
 
 ## Notes for a resuming session
-- Phases 1 to 3 are done (236 tests). Next: phase 4.
+- All four phases are done (238 tests). Next: `/review-slice 02-start-run` in a fresh session.
 
 ## Deviations from plan
 - None.
