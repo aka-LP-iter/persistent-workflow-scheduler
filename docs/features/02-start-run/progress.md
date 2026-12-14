@@ -13,12 +13,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Committed: the commit `slice-02: phase 1 Run aggregate and the requestId rule`
 
 ## Phase 2: Storage, locks and idempotent start
-- [ ] Tests written: T-35, and 20 different pairs at once (supporting)
-- [ ] Code written
-- [ ] T-35 checked against a `get` followed by a `put` (not committed)
-- [ ] `ConcurrentStartRunTest` green 3 times in a row
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-35, and 20 different pairs at once (supporting)
+- [x] Code written
+- [x] T-35 checked against a `get` followed by a `put` (not committed)
+- [x] `ConcurrentStartRunTest` green 3 times in a row
+- [x] `./mvnw test` green
+- [x] Committed: the commit `slice-02: phase 2 storage, locks and idempotent start`
 
 ## Phase 3: POST /workflows/{workflowName}/runs
 - [ ] Tests written: T-30, T-31, T-32, T-33, T-34, T-38, `StatusNamesTest` (supporting)
@@ -34,7 +34,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Phase 1 is done (118 tests). Next: phase 2.
+- Phases 1 and 2 are done (218 tests, of which 100 are repetitions in `ConcurrentStartRunTest`). Next: phase 3. With `get` then `put`, 48 of those 100 failed.
 
 ## Deviations from plan
 - None.
