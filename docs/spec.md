@@ -51,7 +51,7 @@ Responses (D-024):
 Request: `{ "requestId": "req-1001" }`
 
 Behaviour:
-- Idempotent by the pair `(workflowName, requestId)` (D-006). Repeating the same pair returns the existing run, whatever its status.
+- Idempotent by the pair `(workflowName, requestId)` (D-006). Repeating the same pair returns the existing run, whatever its status. The `requestId` is compared exactly as sent, never trimmed (D-052).
 - A new run gets the next sequential id: `run-1`, `run-2`, ... (D-015). All its steps start `pending`.
 
 Responses:

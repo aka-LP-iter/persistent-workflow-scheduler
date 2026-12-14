@@ -3,8 +3,8 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Before phase 1
-- [ ] Plan approved by the human, with an answer on D-051, D-052 and the "To confirm" items
-- [ ] Approved decisions and the docs they affect committed: `<hash>`
+- [x] Plan, D-051 and D-052 approved by the human on 2026-12-14
+- [x] D-051, D-052 and the docs they affect committed (commit `slice-02: plan approved, D-051 ...`)
 
 ## Phase 1: Run aggregate and the requestId rule
 - [ ] Tests written: T-36 (unit), `IdRulesTest` (supporting T-33)

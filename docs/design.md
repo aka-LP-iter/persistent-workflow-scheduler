@@ -41,11 +41,12 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
   - `ConcurrentHashMap<String, Run>` by `runId`
   - `ConcurrentHashMap<IdempotencyKey, String>` mapping `(workflowName, requestId)` → `runId`
   - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run (NFR-3).
-- Each `Run` is a snapshot copy; nothing outside the aggregate holds references to its `StepState`s.
+- Each `Run` keeps the definition it started with as its snapshot. The repository stores the `Run` itself, not a copy, so it is only used under its lock (D-051). Nothing outside the aggregate holds references to its `StepState`s.
 
 ## 4. Concurrency (D-003)
 - `RunLocks`: `ConcurrentHashMap<String, ReentrantLock>`, one lock per `runId`, created when the run starts (D-044).
-- `RunService.withRunLock(runId, fn)` is the only way to change a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.get` → domain method → `repository.save` → unlock (in `finally`).
+- `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
+- Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051). It is the only way to change a run.
 - Claims on different runs never share a lock (NFR-2).
 - Reads (`summary`) also take the lock, so they never see a half-applied claim or cascade. Contention is per run and operations are microseconds, so this is cheap and keeps reasoning simple.
 - Why not `synchronized` on the `Run` object: a lock keyed by id maps one-to-one onto a database row lock later (§8).

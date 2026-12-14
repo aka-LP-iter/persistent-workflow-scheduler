@@ -384,3 +384,21 @@ Format:
 - Trade-off: One more part of the response to keep stable.
 - In production: If a version prefix such as `/v1` is added to the paths, the header must include it.
 - Affects: spec.md §2.2, test-plan.md T-30 and T-31, slices.md (02-start-run), tradeoffs.md
+
+## D-051: How a run is loaded, changed and saved
+- Status: Active
+- Made in: 02-start-run (plan)
+- Context: Extends D-003. design.md §4 said `withRunLock` always ends with a save, but the summary and a repeated start also use it and change nothing. design.md §3 called each `Run` "a snapshot copy", which could be read as "copied on every load".
+- Decision: `withRunLock` does lock → load → operation → unlock, and does not save. One method on top of it, added in slice 03, is for changes and also saves. Claim and complete must use that one. The in-memory repository stores runs by reference, and the run lock is what makes that safe. The snapshot in a run is its workflow definition.
+- Trade-off: A change made through `withRunLock` directly would never be saved, and in memory no test would notice. The single change method is the protection.
+- In production: Reads become plain queries, and only changes write to the database.
+- Affects: design.md §3 and §4, slices.md (03-claim), tradeoffs.md
+
+## D-052: requestId is used exactly as sent
+- Status: Active
+- Made in: 02-start-run (plan)
+- Context: Extends D-006. No doc said whether a `requestId` is trimmed or changed before it is compared.
+- Decision: It is never trimmed, and upper and lower case differ. `"r1"` and `" r1"` are different requests. This matches names and step ids (D-037).
+- Trade-off: A client that adds a stray space when it retries starts a second run.
+- In production: No change needed.
+- Affects: spec.md §2.2, test-plan.md T-32, slices.md (02-start-run), tradeoffs.md

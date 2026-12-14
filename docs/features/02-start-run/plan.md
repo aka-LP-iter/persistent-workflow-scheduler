@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/02-start-run/research.md
 git_commit: b3cc875
 date: 2026-12-14
-status: draft
+status: approved
 ---
 
 # Plan: 02-start-run (start run and run summary)
@@ -22,7 +22,7 @@ This slice lets a client start a run with `POST /workflows/{workflowName}/runs` 
 - No claim, no complete, no real run status (slices.md "Not doing"). `Run.status()` always returns `running` until slice 05.
 - No step transitions, so no `step_transition` log lines (NFR-14 starts with T1 in slice 03).
 - No `ClaimSelector`, and no `workerId` check. Slice 03 adds the latter next to the `requestId` check.
-- Left out until something uses them (see "To confirm" below): `RunRepository.save` and `Run.version` (slice 03), and the reverse dependency map (slice 05).
+- Left out until something uses them (see "Also approved" below): `RunRepository.save` and `Run.version` (slice 03), and the reverse dependency map (slice 05).
 - No listing, cancelling or removing of runs (spec §7).
 
 ## Approach
@@ -96,7 +96,7 @@ return new CreateResult(runId, created.get());
 - `application/StartedRun.java`: record `(String runId, String workflowName, RunStatus runStatus, boolean created)`.
 - `application/RunService.java`:
   - `startRun(workflowName, requestId)`, in the D-049 order shown above.
-  - `private <T> T withRunLock(String runId, Function<Run, T> operation)`: find the lock (none → `RUN_NOT_FOUND`) → lock → `findById` (none → `RUN_NOT_FOUND`) → operation → unlock in `finally`. It does not save (proposed D-051).
+  - `private <T> T withRunLock(String runId, Function<Run, T> operation)`: find the lock (none → `RUN_NOT_FOUND`) → lock → `findById` (none → `RUN_NOT_FOUND`) → operation → unlock in `finally`. It does not save (D-051).
   - The status of a repeated start is read under the run lock, because from slice 03 on another thread may be changing that run (research risk 5). A new run takes the same path.
 
 **Tests first**
@@ -122,7 +122,7 @@ return new CreateResult(runId, created.get());
   - T-30 (second case: the exercise's body with `workflowName` in it; also with a different name there, where the URL wins), T-31, T-32, T-33, T-34.
   - T-34 covers an unknown workflow with a valid, a blank and a 129-character `requestId`.
   - Supporting: `requestId` as a number, a repeated `requestId` field, and broken JSON for an unknown workflow are all `400 MALFORMED_REQUEST` (D-030, D-048, D-049).
-  - Supporting: `"r1"` and `" r1"` start two runs (proposed D-052).
+  - T-32 also covers `"r1"` and `" r1"`, which start two runs (D-052).
 - `api/StatusNamesTest` (supporting): the exact JSON name of every status.
 
 **Success criteria**
@@ -143,7 +143,7 @@ return new CreateResult(runId, created.get());
 - [ ] The service runs, and the exercise's example start request followed by the summary works with `curl`
 
 ## Decisions needed or made
-Two proposals. On approval, add both to `decisions.md` and `tradeoffs.md`, and update the docs they affect, in one commit before phase 1.
+Approved by the human on 2026-12-14. Both decisions are in `decisions.md`, and the docs they affect are updated. The entries there are the final wording.
 
 1. **D-051: How a run is loaded, changed and saved** (recommended)
    - Why: design §4 says `withRunLock` always ends with `repository.save`, but the summary and a repeated start also use it and change nothing. Design §3 says each `Run` is "a snapshot copy", which can be read as "copied on every load".
@@ -160,7 +160,7 @@ Two proposals. On approval, add both to `decisions.md` and `tradeoffs.md`, and u
    - In production: no change needed.
    - Affects: spec.md §2.2, test-plan.md T-32, slices.md (02-start-run), tradeoffs.md.
 
-**To confirm, no decision entry needed:** three parts of `Run` and its storage in design §2 to §4 have no use in this slice. The plan adds each with its first use.
+**Also approved, no decision entry needed:** three parts of `Run` and its storage in design §2 to §4 have no use in this slice. The plan adds each with its first use.
 - `save` and `version` (D-002) in slice 03, with the first change to a run. That slice's plan must say when `version` goes up.
 - The reverse dependency map in slice 05, with blocking.
 

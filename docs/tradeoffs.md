@@ -30,6 +30,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-020 Ids in the URL | Differs from the exercise's example bodies. D-038 keeps those working | Add a version prefix such as `/v1` before the first outside client |
 | D-022 No authentication | Anyone can call it, and `workerId` is trusted | Gateway with OAuth or mTLS. Take the worker from its identity |
 | D-044 Lock created with the run | One lock object per run until restart | Disappears with the row lock |
+| D-051 Only the change method saves a run | A change that skips it is never saved, and in memory no test notices | Reads are plain queries, only changes write |
 
 ## Definitions and validation
 | Decision | Trade-off | In production |
@@ -55,6 +56,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 |---|---|---|
 | D-004 Run fails only when nothing can progress | Clients hear about a lost run later than at the first failure | Store the status in the same transaction so it can be searched. Alert on the first failed step |
 | D-006 Key is `(workflowName, requestId)` | Reusing a `requestId` on another workflow is not flagged. Keys are kept forever | Unique constraint. Expire old keys with archived runs |
+| D-052 `requestId` used exactly as sent | A stray space on a retry starts a second run | No change needed |
 | D-049 Unknown workflow reported before a bad `requestId` | One problem per request, and it reveals whether a workflow exists | Check authorization first |
 | D-050 `Location` on a new run | One more part of the response to keep stable | Include any version prefix in the header |
 | D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
