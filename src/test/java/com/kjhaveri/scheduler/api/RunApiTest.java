@@ -1,0 +1,162 @@
+package com.kjhaveri.scheduler.api;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// Full context, because @WebMvcTest skips JacksonConfig. Test classes share the context and its storage,
+// so every test uses its own workflow name and none expects a fixed run id (see RunIdSequenceTest).
+@SpringBootTest
+@AutoConfigureMockMvc
+class RunApiTest {
+
+    private static final String UNKNOWN_WORKFLOW = "no-such-workflow";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    // --- Start run ---
+
+    @ParameterizedTest(name = "T-30 workflowName [{1}] in the body is accepted, and the URL''s [{0}] is used")
+    @CsvSource({"t30, t30", "t30-url, t30-body"})
+    void ignoresWorkflowNameInBody(String nameInUrl, String nameInBody) throws Exception {
+        registerWorkflow(nameInUrl);
+
+        start(nameInUrl, """
+                {"workflowName": "%s", "requestId": "req-1001"}
+                """.formatted(nameInBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.workflowName").value(nameInUrl));
+    }
+
+    @Test
+    @DisplayName("T-31 repeating a start returns 200 and the same run, without a Location")
+    void repeatedStart() throws Exception {
+        registerWorkflow("t31");
+        String runId = runIdOf(startWithRequestId("t31", "r1").andExpect(status().isCreated()));
+
+        startWithRequestId("t31", "r1")
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.runId").value(runId))
+                .andExpect(jsonPath("$.workflowName").value("t31"))
+                .andExpect(jsonPath("$.runStatus").value("running"));
+    }
+
+    @Test
+    @DisplayName("T-32 the same requestId for another workflow starts a new run")
+    void sameRequestIdForAnotherWorkflow() throws Exception {
+        registerWorkflow("t32-a");
+        registerWorkflow("t32-b");
+
+        String first = runIdOf(startWithRequestId("t32-a", "r1").andExpect(status().isCreated()));
+        String second = runIdOf(startWithRequestId("t32-b", "r1").andExpect(status().isCreated()));
+
+        assertThat(second).isNotEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("T-32 a requestId with a leading space is a different request")
+    void requestIdIsNotTrimmed() throws Exception {
+        registerWorkflow("t32-space");
+
+        String first = runIdOf(startWithRequestId("t32-space", "r1").andExpect(status().isCreated()));
+        String second = runIdOf(startWithRequestId("t32-space", " r1").andExpect(status().isCreated()));
+
+        assertThat(second).isNotEqualTo(first);
+    }
+
+    @ParameterizedTest(name = "T-33 body {0} is REQUEST_ID_REQUIRED")
+    @ValueSource(strings = {"{}", "{\"requestId\": null}", "{\"requestId\": \"\"}", "{\"requestId\": \"  \"}"})
+    void missingRequestId(String body) throws Exception {
+        registerWorkflowIfAbsent("t33");
+
+        start("t33", body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("REQUEST_ID_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("requestId is required"))
+                .andExpect(jsonPath("$.details").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("T-33 a requestId of 129 characters is ID_TOO_LONG, without repeating it; 128 are accepted")
+    void tooLongRequestId() throws Exception {
+        registerWorkflow("t33-long");
+
+        startWithRequestId("t33-long", "x".repeat(129))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ID_TOO_LONG"))
+                .andExpect(jsonPath("$.message").value("requestId can have at most 128 characters"));
+        startWithRequestId("t33-long", "x".repeat(128)).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("T-34 an unknown workflow is WORKFLOW_NOT_FOUND, whatever the requestId, without repeating the name")
+    void unknownWorkflow() throws Exception {
+        for (String requestId : new String[] {"r1", "  ", "x".repeat(129)}) {
+            startWithRequestId(UNKNOWN_WORKFLOW, requestId)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("WORKFLOW_NOT_FOUND"))
+                    .andExpect(jsonPath("$.message").value("No workflow has this name"));
+        }
+    }
+
+    // D-030 and D-048; the unknown workflow shows that the body is parsed before any other check (D-049).
+    @ParameterizedTest(name = "body {0} is MALFORMED_REQUEST, even for an unknown workflow")
+    @ValueSource(strings = {"{\"requestId\": 1001}", "{\"requestId\": \"r1\", \"requestId\": \"r2\"}", "{\"requestId\":"})
+    void malformedBody(String body) throws Exception {
+        start(UNKNOWN_WORKFLOW, body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    // --- Helpers ---
+
+    private void registerWorkflow(String workflowName) throws Exception {
+        register(workflowName).andExpect(status().isCreated());
+    }
+
+    /** For parameterized tests whose cases share one workflow. */
+    private void registerWorkflowIfAbsent(String workflowName) throws Exception {
+        register(workflowName);
+    }
+
+    private ResultActions register(String workflowName) throws Exception {
+        return mockMvc.perform(post("/workflows").contentType(MediaType.APPLICATION_JSON).content("""
+                {"workflowName": "%s", "steps": [
+                  {"stepId": "b", "priority": 1, "maxAttempts": 1},
+                  {"stepId": "a", "priority": 1, "maxAttempts": 1},
+                  {"stepId": "B", "priority": 1, "maxAttempts": 1, "dependencies": ["a"]}
+                ]}
+                """.formatted(workflowName)));
+    }
+
+    private ResultActions startWithRequestId(String workflowName, String requestId) throws Exception {
+        return start(workflowName, "{\"requestId\": \"%s\"}".formatted(requestId));
+    }
+
+    private ResultActions start(String workflowName, String body) throws Exception {
+        return mockMvc.perform(post("/workflows/{workflowName}/runs", workflowName)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    private static String runIdOf(ResultActions started) throws Exception {
+        return JsonPath.read(started.andReturn().getResponse().getContentAsString(), "$.runId");
+    }
+}

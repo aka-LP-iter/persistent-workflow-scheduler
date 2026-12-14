@@ -21,10 +21,10 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Committed: the commit `slice-02: phase 2 storage, locks and idempotent start`
 
 ## Phase 3: POST /workflows/{workflowName}/runs
-- [ ] Tests written: T-30, T-31, T-32, T-33, T-34, T-38, `StatusNamesTest` (supporting)
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-30, T-31, T-32, T-33, T-34, T-38, `StatusNamesTest` (supporting)
+- [x] Code written
+- [x] `./mvnw test` green
+- [x] Committed: the commit `slice-02: phase 3 start run endpoint`
 
 ## Phase 4: GET /runs/{runId}
 - [ ] Tests written: T-36 (API), T-37
@@ -34,7 +34,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Phases 1 and 2 are done (218 tests, of which 100 are repetitions in `ConcurrentStartRunTest`). Next: phase 3. With `get` then `put`, 48 of those 100 failed.
+- Phases 1 to 3 are done (236 tests). Next: phase 4.
 
 ## Deviations from plan
 - None.
