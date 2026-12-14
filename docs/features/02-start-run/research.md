@@ -30,6 +30,8 @@ Slices 00 and 01 provide the error model, strict JSON, and stored, immutable wor
 - D-038: request records for run endpoints opt out of unknown-field rejection.
 - D-044: the lock exists before the run becomes visible. Lock lookup never creates one; a missing lock means `404 RUN_NOT_FOUND`.
 - D-045: `requestId` over 128 characters is `ID_TOO_LONG`, checked right after the blank check. Its characters are not restricted.
+- D-049: check order is workflow exists (404), `requestId` present (400), `requestId` length (400).
+- D-050: the `201` carries `Location: /runs/{runId}`; a repeated `200` does not.
 
 Not listed for this slice, but they apply:
 - D-002: `Run` carries a `version` field.
@@ -55,7 +57,7 @@ Paths are under `src/main/java/com/kjhaveri/scheduler/`.
 
 **Patterns to follow**
 - `domain/WorkflowDefinitionRepository.java:6-16` and `persistence/InMemoryWorkflowDefinitionRepository.java:12-26`: port in `domain`, atomicity stated in its Javadoc, `ConcurrentMap` in the adapter.
-- `api/WorkflowController.java:16-44`, `api/RegisterWorkflowRequest.java:12`, `api/WorkflowResponse.java:9-23`: package-private controller and records, with static `from` mapping.
+- `api/WorkflowController.java:16-44`, `api/RegisterWorkflowRequest.java:12`, `api/WorkflowResponse.java:9-23`: package-private controller and records, with static `from` mapping. `WorkflowController.java:38-43` builds a `Location`.
 
 **Tests to reuse** (under `src/test/java/com/kjhaveri/scheduler/`)
 - `api/ConcurrentRegistrationTest.java:47-73`: start-gate pattern for T-35.
@@ -77,11 +79,11 @@ Paths are under `src/main/java/com/kjhaveri/scheduler/`.
 Not in this slice: claim, complete, real run status, `step_transition` log lines (NFR-14 starts with T1 in slice 03).
 
 ## Test-plan rows in scope
-- T-30 (A): start a run; the same with `workflowName` in the body → 201, `run-1`, `running`; accepted.
-- T-31 (A): same workflow and `requestId` again → 200, same `runId`.
+- T-30 (A): start a run; the same with `workflowName` in the body → 201, `run-1`, `running`, `Location: /runs/run-1`; accepted.
+- T-31 (A): same workflow and `requestId` again → 200, same `runId`, no `Location`.
 - T-32 (A): same `requestId`, different workflow → new run.
 - T-33 (A): blank or missing `requestId`; 129 characters → `REQUEST_ID_REQUIRED`; `ID_TOO_LONG`.
-- T-34 (A): unknown workflow → 404 `WORKFLOW_NOT_FOUND`.
+- T-34 (A): unknown workflow, also with a blank `requestId` → 404 `WORKFLOW_NOT_FOUND`.
 - T-35 (C): 20 threads start the same pair at once → one run, all return its id.
 - T-36 (U+A): summary of a new run → all `pending`, `attemptCount` 0, `lastWorkerId` null, sorted by `stepId`.
 - T-37 (A): summary of an unknown run → 404 `RUN_NOT_FOUND`.
@@ -92,9 +94,9 @@ Not in this slice: claim, complete, real run status, `step_transition` log lines
 ### Conflicts
 1. **RESOLVED (human, 2026-12-14): the summary takes the run lock in this slice.** `docs/design.md` §4 says summary reads take the lock, but `docs/slices.md` delivered `RunService.withRunLock` only in slice 03. It now belongs to slice 02, and `slices.md` is updated. The design is unchanged.
 
-### Questions for the human
-2. **Which error wins when the workflow is unknown and the `requestId` is also invalid?** No doc says. Spec §2.2 lists the 400s first, but D-017 checks existence (404) before input (400) for completions. Recommended: 404 first, to match D-017. Needs a decision entry.
-3. **Does the `201` carry a `Location: /runs/{runId}` header?** D-033 adds one for registration only, and spec §2.2 does not mention one here. Recommended: yes, for consistency, through a decision entry. Otherwise leave it out.
+### Questions answered by the human (2026-12-14)
+2. **Unknown workflow and an invalid `requestId`:** the 404 wins (D-049).
+3. **`Location` on the `201`:** yes, `/runs/{runId}`, and not on a repeated `200` (D-050).
 
 ### Risks for the plan
 4. **Order inside an idempotent start.** The winner must create the lock, then store the run, then publish the idempotency entry. Otherwise a loser could receive a `runId` that still gives 404.

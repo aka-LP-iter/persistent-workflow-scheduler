@@ -22,7 +22,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 02-start-run: Start run and run summary
 - **Delivers:** `Run` aggregate (creation only), `StepState`, `RunStatus` derivation (simple version: returns `running` until slice 5 completes it), `RunRepository` + in-memory implementation with idempotency map, run id generator, `RunLocks`, `RunService.withRunLock` (used by the summary), `POST /workflows/{name}/runs`, `GET /runs/{runId}`.
-- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-003, D-006, D-015, D-038, D-044, D-045.
+- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-003, D-006, D-015, D-038, D-044, D-045, D-049, D-050.
 - **Tests:** T-30 to T-38.
 - **Not doing:** claim, complete, real run status.
 

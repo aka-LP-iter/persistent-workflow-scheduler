@@ -55,6 +55,8 @@ Places where we are stricter than the exercise, add to it, or settle something i
 |---|---|---|
 | D-004 Run fails only when nothing can progress | Clients hear about a lost run later than at the first failure | Store the status in the same transaction so it can be searched. Alert on the first failed step |
 | D-006 Key is `(workflowName, requestId)` | Reusing a `requestId` on another workflow is not flagged. Keys are kept forever | Unique constraint. Expire old keys with archived runs |
+| D-049 Unknown workflow reported before a bad `requestId` | One problem per request, and it reveals whether a workflow exists | Check authorization first |
+| D-050 `Location` on a new run | One more part of the response to keep stable | Include any version prefix in the header |
 | D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
 | D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
 | D-011 `attemptCount` counts claims | A crashed worker uses up an attempt | Matches lease expiry counting as a failed attempt |

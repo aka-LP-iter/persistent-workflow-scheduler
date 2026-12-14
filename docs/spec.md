@@ -55,9 +55,11 @@ Behaviour:
 - A new run gets the next sequential id: `run-1`, `run-2`, ... (D-015). All its steps start `pending`.
 
 Responses:
-- `201 Created` for a new run, `200 OK` for an idempotent repeat. Body: `{ "runId": "run-1", "workflowName": "model-publish", "runStatus": "running" }`
-- `400 REQUEST_ID_REQUIRED`: blank or missing `requestId`. `400 ID_TOO_LONG`: over 128 characters (D-045).
-- `404 WORKFLOW_NOT_FOUND`.
+- `201 Created` for a new run, `200 OK` for an idempotent repeat. Body: `{ "runId": "run-1", "workflowName": "model-publish", "runStatus": "running" }`. The `201` also carries `Location: /runs/{runId}` (D-050).
+- Errors, in this order; the first failure wins (D-049):
+  1. `404 WORKFLOW_NOT_FOUND`.
+  2. `400 REQUEST_ID_REQUIRED`: blank or missing `requestId`.
+  3. `400 ID_TOO_LONG`: over 128 characters (D-045).
 
 ### 2.3 Claim runnable steps: `POST /runs/{runId}/claims`
 Request: `{ "workerId": "worker-a", "maxCount": 2 }`
