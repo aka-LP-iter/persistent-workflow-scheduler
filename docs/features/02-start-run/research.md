@@ -12,7 +12,7 @@ status: draft
 What does this slice need to build, and what in the current code and docs does it depend on?
 
 ## Summary
-Slices 00 and 01 provide the error model, strict JSON, and stored, immutable workflow definitions that can be read through `WorkflowService.getWorkflow`. Nothing about runs exists: no `Run`, no step state, no run storage, no locks, no run endpoints. This slice adds the `Run` aggregate (creation and summary only), an idempotent in-memory `RunRepository`, sequential run ids, `RunLocks`, and the two endpoints `POST /workflows/{workflowName}/runs` and `GET /runs/{runId}`. The main risk is the start operation: the idempotency entry, the run, its id and its lock must appear in the right order under simultaneous duplicate requests. There is one **CONFLICT** between docs, about whether the summary takes the run lock in this slice. The baseline is green (105 tests on `d403e04`).
+Slices 00 and 01 provide the error model, strict JSON, and stored, immutable workflow definitions that can be read through `WorkflowService.getWorkflow`. Nothing about runs exists: no `Run`, no step state, no run storage, no locks, no run endpoints. This slice adds the `Run` aggregate (creation and summary only), an idempotent in-memory `RunRepository`, sequential run ids, `RunLocks`, and the two endpoints `POST /workflows/{workflowName}/runs` and `GET /runs/{runId}`. The main risk is the start operation: the idempotency entry, the run, its id and its lock must appear in the right order under simultaneous duplicate requests. One conflict between docs, about whether the summary takes the run lock in this slice, is resolved: it does. The baseline is green (105 tests on `d403e04`).
 
 ## Relevant rules
 - spec §2 (preamble): run endpoints ignore unknown fields, and an id in the URL wins over one in the body (D-038). Repeated fields are rejected (D-048).
@@ -24,6 +24,7 @@ Slices 00 and 01 provide the error model, strict JSON, and stored, immutable wor
 - design §2: `Run` holds `runId`, `workflowName`, `requestId`, the definition snapshot, `Map<String, StepState>` and `version`. `StepState` is mutable, but only inside the aggregate.
 - design §3: one map by `runId`, one from `(workflowName, requestId)` to `runId`, and `computeIfAbsent` on the second. Nothing outside the aggregate holds a `StepState`.
 - design §4: one `ReentrantLock` per run, created when the run starts. Summary reads take the lock too.
+- D-003: one lock per run. Locked work runs as lock → load → domain method → save → unlock.
 - D-006: the key is the pair. The same `requestId` under another workflow is a separate run. A repeat returns the existing run whatever its status.
 - D-015: ids are `run-N`, sequential from 1 per process, from an `AtomicLong`.
 - D-038: request records for run endpoints opt out of unknown-field rejection.
@@ -69,7 +70,7 @@ Paths are under `src/main/java/com/kjhaveri/scheduler/`.
 - `domain/RunRepository` (port) and `persistence/InMemoryRunRepository`, with the idempotency map.
 - A run id generator (`AtomicLong`), outside `domain`.
 - `application/RunLocks`: create a lock for a new run; look one up without creating it.
-- `application/RunService`: start a run (also reporting whether it was created, for 201 or 200) and get a summary.
+- `application/RunService`: start a run (also reporting whether it was created, for 201 or 200) and get a summary. Includes `withRunLock`, which the summary uses.
 - `api/`: a run controller, the start request (`@JsonIgnoreProperties(ignoreUnknown = true)`), the start response and the summary response.
 - Three error codes and their HTTP statuses.
 
@@ -89,11 +90,7 @@ Not in this slice: claim, complete, real run status, `step_transition` log lines
 ## Risks and open questions
 
 ### Conflicts
-1. **CONFLICT: does the summary take the run lock in this slice?** `docs/design.md` §4 says summary reads take the lock, and that a missing lock is what gives `404 RUN_NOT_FOUND`. `docs/slices.md` puts the summary in slice 02 but `RunService.withRunLock` in slice 03. Both cannot hold as written.
-   - Nothing changes a run in slice 02, so an unlocked summary would be safe until slice 03.
-   - Option A: move `withRunLock` into slice 02 and have the summary use it. Matches the design from the start; needs a one-line change to `slices.md`.
-   - Option B: read without the lock now and switch in slice 03. Keeps `slices.md`, but the code disagrees with the design until then, and `RunLocks` has no reader in this slice.
-   - Recommended: A.
+1. **RESOLVED (human, 2026-12-14): the summary takes the run lock in this slice.** `docs/design.md` §4 says summary reads take the lock, but `docs/slices.md` delivered `RunService.withRunLock` only in slice 03. It now belongs to slice 02, and `slices.md` is updated. The design is unchanged.
 
 ### Questions for the human
 2. **Which error wins when the workflow is unknown and the `requestId` is also invalid?** No doc says. Spec §2.2 lists the 400s first, but D-017 checks existence (404) before input (400) for completions. Recommended: 404 first, to match D-017. Needs a decision entry.

@@ -21,13 +21,13 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Not doing:** runs.
 
 ## 02-start-run: Start run and run summary
-- **Delivers:** `Run` aggregate (creation only), `StepState`, `RunStatus` derivation (simple version: returns `running` until slice 5 completes it), `RunRepository` + in-memory implementation with idempotency map, run id generator, `RunLocks`, `POST /workflows/{name}/runs`, `GET /runs/{runId}`.
-- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-006, D-015, D-038, D-044, D-045.
+- **Delivers:** `Run` aggregate (creation only), `StepState`, `RunStatus` derivation (simple version: returns `running` until slice 5 completes it), `RunRepository` + in-memory implementation with idempotency map, run id generator, `RunLocks`, `RunService.withRunLock` (used by the summary), `POST /workflows/{name}/runs`, `GET /runs/{runId}`.
+- **Read:** spec §2.2, §2.5, NFR-3, NFR-13; state-machine §1; design §2 to §4; decisions D-003, D-006, D-015, D-038, D-044, D-045.
 - **Tests:** T-30 to T-38.
 - **Not doing:** claim, complete, real run status.
 
 ## 03-claim: Claim runnable steps
-- **Delivers:** `ClaimSelector`, `Run.claim`, `RunService.withRunLock`, `POST /runs/{runId}/claims`, structured log line for T1.
+- **Delivers:** `ClaimSelector`, `Run.claim`, `POST /runs/{runId}/claims`, structured log line for T1.
 - **Read:** spec §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine T1, §4, §5; design §4, §5 (claim); decisions D-003, D-007, D-011, D-012, D-038, D-039, D-044, D-045.
 - **Tests:** T-40 to T-51.
 - **Not doing:** completion, retries, blocking. (Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5.)
