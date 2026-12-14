@@ -33,8 +33,16 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green
 - [x] Committed: the commit `slice-02: phase 4 run summary endpoint`
 
+## After review: fix findings 1 and 2 of review.md
+- [x] Finding 1: T-32 also covers a `requestId` in another case. The T-32 row in the test plan lists it.
+- [x] Finding 2: `RunServiceLockTest` checks that the summary and a repeated start wait for the run lock
+- [x] Each new test shown to fail on the bug it guards against (not committed)
+- [x] `./mvnw test` green (241 tests)
+- [x] Committed: the commit `slice-02: fix review findings 1 and 2`
+- [ ] Nits 3 to 5: not fixed
+
 ## Notes for a resuming session
-- All four phases are done (238 tests). Next: `/review-slice 02-start-run` in a fresh session.
+- All four phases, the review and the fixes for findings 1 and 2 are done. Next: `/close-slice 02-start-run`.
 
 ## Deviations from plan
 - None.

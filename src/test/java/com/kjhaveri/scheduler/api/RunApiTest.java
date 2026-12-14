@@ -86,6 +86,17 @@ class RunApiTest {
         assertThat(second).isNotEqualTo(first);
     }
 
+    @Test
+    @DisplayName("T-32 a requestId that differs only in upper and lower case is a different request")
+    void requestIdIsCaseSensitive() throws Exception {
+        registerWorkflow("t32-case");
+
+        String first = runIdOf(startWithRequestId("t32-case", "r1").andExpect(status().isCreated()));
+        String second = runIdOf(startWithRequestId("t32-case", "R1").andExpect(status().isCreated()));
+
+        assertThat(second).isNotEqualTo(first);
+    }
+
     @ParameterizedTest(name = "T-33 body {0} is REQUEST_ID_REQUIRED")
     @ValueSource(strings = {"{}", "{\"requestId\": null}", "{\"requestId\": \"\"}", "{\"requestId\": \"  \"}"})
     void missingRequestId(String body) throws Exception {
