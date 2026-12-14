@@ -366,3 +366,39 @@ Format:
 - Trade-off: The parser tracks the field names of each object, a small cost per request.
 - In production: No change needed. The body size limit (D-039) bounds the cost.
 - Affects: spec.md §2 and §4.2, design.md §6, test-plan.md T-28, slices.md (01-register), tradeoffs.md
+
+## D-049: Starting a run checks the workflow before the requestId
+- Status: Active
+- Made in: 02-start-run (research review)
+- Context: Spec §2.2 listed the errors for starting a run, but not which one wins when the workflow is unknown and the `requestId` is also invalid.
+- Decision: The workflow exists (`404 WORKFLOW_NOT_FOUND`) → `requestId` is present (`400 REQUEST_ID_REQUIRED`) → `requestId` is not too long (`400 ID_TOO_LONG`). The first failure wins. This matches the completion order in D-017. A body that cannot be parsed is still `400 MALFORMED_REQUEST` before any of these checks.
+- Trade-off: One problem per request, and the answer reveals whether a workflow exists.
+- In production: Check authorization first.
+- Affects: spec.md §2.2, test-plan.md T-34, slices.md (02-start-run), tradeoffs.md
+
+## D-050: A new run's 201 carries a Location header
+- Status: Active
+- Made in: 02-start-run (research review)
+- Context: Registration returns a `Location` header (D-033). Spec §2.2 did not say whether starting a run does.
+- Decision: The `201` for a new run carries `Location: /runs/{runId}`, which points to the run summary. The `200` for a repeated request does not, because nothing was created. Its body has the `runId`.
+- Trade-off: One more part of the response to keep stable.
+- In production: If a version prefix such as `/v1` is added to the paths, the header must include it.
+- Affects: spec.md §2.2, test-plan.md T-30 and T-31, slices.md (02-start-run), tradeoffs.md
+
+## D-051: How a run is loaded, changed and saved
+- Status: Active
+- Made in: 02-start-run (plan)
+- Context: Extends D-003. design.md §4 said `withRunLock` always ends with a save, but the summary and a repeated start also use it and change nothing. design.md §3 called each `Run` "a snapshot copy", which could be read as "copied on every load".
+- Decision: `withRunLock` does lock → load → operation → unlock, and does not save. One method on top of it, added in slice 03, is for changes and also saves. Claim and complete must use that one. The in-memory repository stores runs by reference, and the run lock is what makes that safe. The snapshot in a run is its workflow definition.
+- Trade-off: A change made through `withRunLock` directly would never be saved, and in memory no test would notice. The single change method is the protection.
+- In production: Reads become plain queries, and only changes write to the database.
+- Affects: design.md §3 and §4, slices.md (03-claim), tradeoffs.md
+
+## D-052: requestId is used exactly as sent
+- Status: Active
+- Made in: 02-start-run (plan)
+- Context: Extends D-006. No doc said whether a `requestId` is trimmed or changed before it is compared.
+- Decision: It is never trimmed, and upper and lower case differ. `"r1"` and `" r1"` are different requests. This matches names and step ids (D-037).
+- Trade-off: A client that adds a stray space when it retries starts a second run.
+- In production: No change needed.
+- Affects: spec.md §2.2, test-plan.md T-32, slices.md (02-start-run), tradeoffs.md

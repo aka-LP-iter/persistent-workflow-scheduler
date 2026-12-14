@@ -40,11 +40,11 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 ## Slice 2: Start run and run summary (spec §2.2, §2.5)
 | ID | Level | Case | Expected |
 |---|---|---|---|
-| T-30 | A | Start a run; the same with `workflowName` also in the body, as in the exercise's example (D-038) | 201, `run-1`, `running`; accepted |
-| T-31 | A | Same workflow + same `requestId` again | 200, same `runId` (D-006) |
-| T-32 | A | Same `requestId`, different workflow | new run |
+| T-30 | A | Start a run; the same with `workflowName` also in the body, as in the exercise's example (D-038) | 201, `run-1`, `running`, `Location: /runs/run-1` (D-050); accepted |
+| T-31 | A | Same workflow + same `requestId` again | 200, same `runId` (D-006), no `Location` (D-050) |
+| T-32 | A | Same `requestId`, different workflow; same workflow, `requestId` with a leading space; same workflow, `requestId` in another case (D-052) | new run for all three |
 | T-33 | A | Blank or missing `requestId`; 129 characters | 400 `REQUEST_ID_REQUIRED`; 400 `ID_TOO_LONG` (D-045) |
-| T-34 | A | Unknown workflow | 404 `WORKFLOW_NOT_FOUND` |
+| T-34 | A | Unknown workflow; the same with a blank `requestId` | 404 `WORKFLOW_NOT_FOUND` for both (D-049) |
 | T-35 | C | 20 threads start the same `(workflow, requestId)` at once | one run created; all return its id (NFR-3) |
 | T-36 | U+A | Summary of a new run | all steps `pending`, `attemptCount` 0, `lastWorkerId` null, sorted by `stepId` |
 | T-37 | A | Summary of unknown run | 404 `RUN_NOT_FOUND` |

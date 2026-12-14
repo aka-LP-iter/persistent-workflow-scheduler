@@ -9,5 +9,8 @@ package com.kjhaveri.scheduler.domain;
 public enum ErrorCode {
     INVALID_WORKFLOW_DEFINITION,
     WORKFLOW_ALREADY_EXISTS,
-    WORKFLOW_NOT_FOUND
+    WORKFLOW_NOT_FOUND,
+    REQUEST_ID_REQUIRED,
+    ID_TOO_LONG,
+    RUN_NOT_FOUND
 }

@@ -27,13 +27,16 @@ public class GlobalErrorHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalErrorHandler.class);
 
     static final String MALFORMED_REQUEST_MESSAGE =
-            "Request body is not valid JSON, has wrong types, or has unknown or repeated fields";
+            "Request body is not valid JSON, or has wrong types, repeated fields, or unknown fields where they are not allowed";
 
     /** The single error code → HTTP status table. Every ErrorCode and ApiErrorCode must have an entry. */
     private static final Map<Enum<?>, HttpStatus> STATUS_BY_CODE = Map.ofEntries(
             entry(ErrorCode.INVALID_WORKFLOW_DEFINITION, HttpStatus.BAD_REQUEST),
             entry(ErrorCode.WORKFLOW_ALREADY_EXISTS, HttpStatus.CONFLICT),
             entry(ErrorCode.WORKFLOW_NOT_FOUND, HttpStatus.NOT_FOUND),
+            entry(ErrorCode.REQUEST_ID_REQUIRED, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.ID_TOO_LONG, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.RUN_NOT_FOUND, HttpStatus.NOT_FOUND),
 
             entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),
