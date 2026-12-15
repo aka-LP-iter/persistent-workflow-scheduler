@@ -24,7 +24,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: `DispatchApiTest` T-91 (A), T-95 (A), T-96 (A)
 - [x] Code written: `DispatchController`, `DispatchedStepResponse`, `ClaimRequest` Javadoc
 - [x] `./mvnw test` green (528 tests)
-- [ ] Committed: `<hash>`
+- [x] Committed: `a214a08`
 
 ## Notes for a resuming session
 - Plan approved 2026-12-15. D-063 (port `runIds()` and lock mode), D-064 (ties by `runId` as text) and D-065 (NFR-23 holds for claims that do not overlap) are in decisions.md.
