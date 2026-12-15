@@ -19,13 +19,11 @@ public class RunService {
 
     private final WorkflowService workflowService;
     private final RunRepository repository;
-    private final RunLocks locks;
     private final RunIdGenerator runIds;
 
-    RunService(WorkflowService workflowService, RunRepository repository, RunLocks locks, RunIdGenerator runIds) {
+    RunService(WorkflowService workflowService, RunRepository repository, RunIdGenerator runIds) {
         this.workflowService = workflowService;
         this.repository = repository;
-        this.locks = locks;
         this.runIds = runIds;
     }
 
@@ -46,14 +44,12 @@ public class RunService {
     }
 
     private Run newRun(String requestId, WorkflowDefinition definition) {
-        String runId = runIds.next();
-        locks.create(runId); // before the run becomes visible (D-044)
-        return new Run(runId, requestId, definition);
+        return new Run(runIds.next(), requestId, definition);
     }
 
     /** Does not save, so it is for reading only (D-051). */
     private <T> T withRunLock(String runId, Function<Run, T> operation) {
-        Lock lock = locks.find(runId).orElseThrow(RunService::runNotFound);
+        Lock lock = repository.findLock(runId).orElseThrow(RunService::runNotFound);
         lock.lock();
         try {
             return operation.apply(repository.findById(runId).orElseThrow(RunService::runNotFound));

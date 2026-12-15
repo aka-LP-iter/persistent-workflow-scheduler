@@ -35,7 +35,7 @@ class ConcurrentStartRunTest {
         WorkflowService workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
         workflowService.register(new WorkflowDefinitionDraft(WORKFLOW,
                 List.of(new StepDefinitionDraft("a", 1, 1, List.of()))));
-        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunLocks(), new RunIdGenerator());
+        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator());
     }
 
     @RepeatedTest(ROUNDS)

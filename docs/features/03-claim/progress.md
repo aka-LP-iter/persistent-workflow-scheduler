@@ -9,10 +9,10 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Phase 2: The lock lives with the run, and the ownership rule
-- [ ] Tests written: T-48 (U, `InMemoryRunRepositoryTest`), T-54 (`ArchitectureTest`)
-- [ ] Code written: `findLock`, `save`, `RunEntry`, `RunLocks` removed, two tests moved to `findLock`
-- [ ] `./mvnw test` green
-- [ ] T-35 run 3 times
+- [x] Tests written: T-48 (U, `InMemoryRunRepositoryTest`), T-54 (`ArchitectureTest`)
+- [x] Code written: `findLock`, `save`, `RunEntry`, `RunLocks` removed, two tests moved to `findLock`
+- [x] `./mvnw test` green (252)
+- [x] T-35 run 3 times
 - [ ] Committed: `<hash>`
 
 ## Phase 3: Readiness and `Run.claim` in the domain
