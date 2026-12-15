@@ -56,6 +56,7 @@ An ArchUnit test enforces: `domain` depends on nothing outside `java.*`, and `ap
 - **Domain methods are pure and deterministic.** No clocks, no randomness, no I/O in `domain`.
 - **Single responsibility:** validation, scheduling (claim selection) and state transitions are separate classes or methods with one reason to change.
 - **Dependency inversion:** application services depend on repository interfaces, not implementations.
+- **Each platform owns its data (D-056).** Workflow, Run and Dispatch each have one application service, and only that service uses its store. Another platform reads or changes that data only by calling the service. Calls go Dispatch → Run → Workflow, never back.
 - **YAGNI:** no interface with a single implementation unless it is a real boundary (repositories are). No factories, builders or generic frameworks unless the plan calls for them.
 - Use the glossary terms from `docs/spec.md` in class, method and variable names.
 - Errors are domain exceptions carrying an `ErrorCode`. `GlobalErrorHandler` maps codes to HTTP status. Never return error details as plain strings from controllers.

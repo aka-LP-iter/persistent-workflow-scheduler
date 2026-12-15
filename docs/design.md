@@ -1,22 +1,32 @@
 # Design
 
 ## 1. Shape of the system
-A single Spring Boot HTTP service (D-001). Workers are HTTP clients that poll `claims` and post `completions`. State lives in memory (D-002).
+A single Spring Boot HTTP service (D-001). Workers are HTTP clients that poll for claims, from one run or from any run (D-058), and post `completions`. State lives in memory (D-002).
 
 ```
 HTTP ──▶ api (controllers, DTOs, error handler)
            │
            ▼
-        application (WorkflowService, RunService: locking + repository calls)
+        application (WorkflowService, RunService, DispatchService: one per platform, D-056)
            │
            ▼
-        domain (WorkflowDefinition, DefinitionValidator, Run, StepState, ClaimSelector)
+        domain (WorkflowDefinition, DefinitionValidator, Run, StepState, ClaimOrder, ports)
            ▲
            │ implements ports
         persistence (InMemoryWorkflowDefinitionRepository, InMemoryRunRepository)
 ```
 
 Dependencies point inward. `domain` has no Spring imports, enforced by an ArchUnit test (NFR-17).
+
+**Platforms (D-056).** Across the layers, the service has three platforms. Each owns its data, and every change to that data goes through its service:
+
+| Platform | Service | Owns (its store) | Changes it through |
+|---|---|---|---|
+| Workflow | `WorkflowService` | definitions (`WorkflowDefinitionRepository`) | register |
+| Run | `RunService` | runs, their steps and ready sets, each run's lock, the `(workflowName, requestId)` index (`RunRepository`) | start, claim within one run, complete |
+| Dispatch | `DispatchService` | the turn order: `lastServed` per run, in its own map | claim from any run |
+
+Calls go one way: Dispatch → Run → Workflow. Run reads a definition once, when a run starts, and keeps a snapshot. Dispatch never touches a step: it claims through `RunService`, like a worker. An ArchUnit test checks that only the owning service uses a store (T-54).
 
 ## 2. Main types (domain)
 | Type | Kind | Responsibility |
@@ -27,27 +37,30 @@ Dependencies point inward. `domain` has no Spring imports, enforced by an ArchUn
 | `CycleDetector` | class | Kahn's algorithm, called by the validator (D-042) |
 | `DefinitionValidator` | class | turns a `WorkflowDefinitionDraft` into a `WorkflowDefinition`; collects every validation error (spec §4.1), detects cycles |
 | `StepStatus`, `RunStatus` | enums | the statuses in state-machine.md |
-| `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId` |
-| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, `version`; methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `status()`, `summary()` |
-| `ClaimSelector` | class | picks runnable steps in priority order (kept separate from `Run` so the ordering rule has one home) |
+| `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId`, `unmetDependencies` (D-054); one method per transition, each checking the current status |
+| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, the ready set (D-054), `version`; methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `hasRunnableSteps()`, `status()`, `summary()` |
+| `ClaimOrder` | comparator | the claim order rule: priority desc, then stepId asc (R-3). The ready set is sorted by it, so the rule has one home (D-054) |
 | `DomainException` + `ErrorCode` | exception + enum | every rule violation; `api` maps codes to HTTP status |
 | `WorkflowDefinitionRepository`, `RunRepository` | interfaces (ports) | storage, implemented in `persistence` |
 
-The `Run` precomputes a reverse dependency map (step → its dependents) at creation, for blocking propagation.
+The `Run` precomputes a reverse dependency map (step → its dependents) at creation. A success uses it to update its dependents' `unmetDependencies` (D-054), and a final failure uses it for blocking.
 
 ## 3. Storage (D-002)
 - `InMemoryWorkflowDefinitionRepository`: `ConcurrentHashMap<String, WorkflowDefinition>`; `putIfAbsent` makes duplicate registration atomic.
-- `InMemoryRunRepository`:
-  - `ConcurrentHashMap<String, Run>` by `runId`
+- `InMemoryRunRepository` (D-057, from slice 03):
+  - `ConcurrentHashMap<String, RunEntry>` by `runId`, where an entry holds the `Run` and its lock, created together
   - `ConcurrentHashMap<IdempotencyKey, String>` mapping `(workflowName, requestId)` → `runId`
-  - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run (NFR-3).
+  - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run, with its lock (NFR-3).
+- `DispatchService` keeps `ConcurrentHashMap<String, Long>` of `lastServed` per `runId` and an `AtomicLong` turn counter (D-058). Not behind a port: it is a hint, and losing it on restart costs fairness only.
 - Each `Run` keeps the definition it started with as its snapshot. The repository stores the `Run` itself, not a copy, so it is only used under its lock (D-051). Nothing outside the aggregate holds references to its `StepState`s.
 
 ## 4. Concurrency (D-003)
-- `RunLocks`: `ConcurrentHashMap<String, ReentrantLock>`, one lock per `runId`, created when the run starts (D-044).
+- One `ReentrantLock` per run, stored with the run and created with it (D-057). `RunRepository.findLock(runId)` returns it; the application layer takes and releases it.
 - `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
 - Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051). It is the only way to change a run.
-- Claims on different runs never share a lock (NFR-2).
+- Claims on different runs never share a lock (NFR-2). A run lock is the only lock in the service.
+- A claim from any run uses `tryLock`: a run that another operation holds is skipped, never waited for (D-058). It holds one run lock at a time, so it can't deadlock.
+- A run change updates nothing outside the run. `DispatchService` updates its own `lastServed` map after a turn, outside any run lock.
 - Reads (`summary`) also take the lock, so they never see a half-applied claim or cascade. Contention is per run and operations are microseconds, so this is cheap and keeps reasoning simple.
 - Why not `synchronized` on the `Run` object: a lock keyed by id maps one-to-one onto a database row lock later (§8).
 
@@ -56,12 +69,31 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 1. Check names, ids, allowed characters (D-037), duplicates, `maxAttempts`, `priority` present (D-029), limits, unknown and self dependencies. Collect all errors, in the order and format of D-031 and D-046. Messages do not repeat client values (D-046). Keep the first 100 and count the rest (D-040).
 2. Unless there are duplicate step ids (D-031), `CycleDetector` runs: cycle detection with Kahn's algorithm over known, non-self edges: repeatedly remove steps with zero unmet dependencies. If any remain, the remaining steps are in or behind a cycle → `DEPENDENCY_CYCLE` (message lists the remaining step ids). O(V + E).
 
-**Claim**
-1. If the run is not `running` → return empty list (D-007).
-2. Candidates = steps that are `pending` with all dependencies `succeeded`.
-3. Sort by priority desc, stepId asc; take the first `maxCount`.
-4. Apply T1 to each. Return `(stepId, attemptNumber)` in the same order.
-Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
+**Readiness (D-054)**
+- Each step keeps `unmetDependencies`: how many of its distinct dependencies have not `succeeded`. Set when the run is created, from the stored definition, whose dependencies are already de-duplicated (D-014, D-034).
+- Each run keeps a ready set: its runnable steps in a `TreeSet` sorted by `ClaimOrder`. A step is in it exactly when it is `pending` with `unmetDependencies == 0` (I-10).
+- Start: steps with no dependencies go in. T1 takes the step out. T2 lowers each dependent's count by one, and a dependent that reaches 0 goes in. T3 puts the step back. T4 and T5 leave the set alone: a blocked step has a dependency that never succeeded, so it was never in the set. That is asserted, not handled.
+- `hasRunnableSteps()` is "the ready set is not empty". A finished run's set is always empty, so a claim on it returns `[]` with no special case (D-007).
+
+**Claim within one run**
+1. Take the first `maxCount` steps of the ready set.
+2. Apply T1 to each. Return `(stepId, attemptNumber)` in the same order.
+
+Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents. The full scan this replaces (steps that are `pending` with all dependencies `succeeded`, sorted) stays in the tests as an oracle: after every operation the ready set must equal it (T-104).
+
+**Claim from any run (D-058)**
+`DispatchService` does this, using only `RunService`:
+1. Ask `RunService.runsWithRunnableSteps()`. It `tryLock`s each run, reads `hasRunnableSteps()`, and leaves out runs whose lock is held.
+2. Order those runs by `lastServed`, lowest first. A run never served counts as 0. Ties go by `runId`.
+3. Go through them in that order. For each, `RunService.tryClaim(runId, workerId, 1)`: `tryLock`, then the claim within one run for one step. A busy run, or one drained since step 1, gives nothing and is passed over. Each run that gives a step gets the next counter value as its `lastServed`.
+4. Repeat the pass over the runs that gave a step, until `maxCount` steps are claimed or a pass claims nothing.
+5. Return the claimed steps, each with its `runId`, in the order claimed.
+
+- Runs take turns one step at a time, so neither a big run nor a big `maxCount` can hold up a small run. A run that waits has the lowest `lastServed`, so it goes before any run served after it (NFR-23).
+- Priority orders steps within a run only. Priorities in different workflows are set by different clients and can't be compared.
+- One run lock is held at a time, and never waited for.
+- Cost: one `tryLock` per run for step 1, finished runs included, plus one per step claimed. Fine for the NFR-9 target of 1,000 ready runs. The Run platform could keep its own set of unfinished runs if this grows.
+- Workers should ask for as many steps as they have free slots, so they never hold a step they can't start yet.
 
 **Complete**
 1. Checks in the D-017 order.
@@ -90,7 +122,7 @@ Cost O(V log V + E) per claim, fine at 1,000 steps (NFR-9).
 ### 8.1 Safe claiming across multiple app instances
 In-memory state and per-process locks stop working with more than one instance: each instance has its own copy of the run and its locks only coordinate its own threads, so two workers routed to different instances could claim the same step, and idempotent start could create two runs.
 
-The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain code does not change. In the application layer, `RunService.withRunLock` changes from an in-process lock to a database transaction (D-044).
+The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain code does not change. In the application layer, `RunService.withRunLock` changes from an in-process lock to a database transaction (D-057).
 
 ```sql
 CREATE TABLE workflow_definition (workflow_name TEXT PRIMARY KEY, definition JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL);
@@ -99,15 +131,21 @@ CREATE TABLE workflow_run (
   definition JSONB NOT NULL, version BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL,
   UNIQUE (workflow_name, request_id));
 CREATE TABLE step_state (
-  run_id TEXT REFERENCES workflow_run, step_id TEXT, status TEXT NOT NULL,
-  attempt_count INT NOT NULL, last_worker_id TEXT, lease_expires_at TIMESTAMPTZ,
-  PRIMARY KEY (run_id, step_id));
+  run_id TEXT REFERENCES workflow_run, step_id TEXT, priority INT NOT NULL, status TEXT NOT NULL,
+  attempt_count INT NOT NULL, last_worker_id TEXT, unmet_dependencies INT NOT NULL,
+  lease_expires_at TIMESTAMPTZ, PRIMARY KEY (run_id, step_id));
+CREATE INDEX ready_step ON step_state (run_id, priority DESC, step_id)
+  WHERE status = 'pending' AND unmet_dependencies = 0;
 ```
 
 - **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load steps, run the same domain method, update the changed rows, `COMMIT`. All instances serialize on the run row.
 - **Run ids → database sequence:** the in-process counter (D-015) would hand out the same `run-N` on two instances, or again after a restart.
 - **Idempotent start → unique constraint:** `INSERT … ON CONFLICT (workflow_name, request_id) DO NOTHING RETURNING run_id`; if nothing returns, read the existing run.
-- **Scaling beyond one run:** if workers pull across all runs, claim step rows directly with `FOR UPDATE SKIP LOCKED` so workers skip rows others are claiming instead of waiting.
+- **Ready set → partial index (D-054):** `unmet_dependencies` is updated in the same transaction as the status change, and the `ready_step` index is the ready set. `priority` is copied into `step_state` from the definition for this index.
+- **Claim from any run → a query (D-058):** Dispatch keeps its own table, `run_turn (run_id PRIMARY KEY, last_served_at TIMESTAMPTZ)`. The next run is
+  `SELECT r.run_id FROM workflow_run r LEFT JOIN run_turn t USING (run_id) WHERE EXISTS (SELECT 1 FROM step_state s WHERE s.run_id = r.run_id AND s.status = 'pending' AND s.unmet_dependencies = 0) ORDER BY t.last_served_at NULLS FIRST, r.run_id LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
+  then the claim within that run in the same transaction, and an upsert of `run_turn`. Dispatch only reads the Run platform's tables (D-056). `SKIP LOCKED` is the `tryLock` of the in-memory version. If the platforms later get separate databases, Dispatch keeps its own list of ready runs from the Run platform's "step became runnable" and "run has no runnable steps" events.
+- **One very busy run:** claim its step rows directly with `… WHERE run_id = ? AND status = 'pending' AND unmet_dependencies = 0 ORDER BY priority DESC, step_id LIMIT ? FOR UPDATE SKIP LOCKED`, so workers on the same run stop waiting for each other. Dependents' counts are then updated with row updates in the completing transaction.
 - **Optimistic alternative:** `UPDATE workflow_run SET version = version + 1 WHERE run_id = ? AND version = ?` and retry on conflict. Fewer locks held, but busy runs would retry a lot; the per-run row lock is simpler here.
 - Not recommended: sticky routing (loses state on instance death) or a Redis lock in front of in-memory state (still loses state on crash, two systems to run).
 
@@ -115,17 +153,21 @@ CREATE TABLE step_state (
 With PostgreSQL, state survives restarts because every change commits in a transaction. The remaining gap is a worker that crashes holding a claim:
 - Each claim sets `lease_expires_at = now() + lease`. A scheduled job (or the claim query itself) resets expired `in_progress` steps.
 - An expired lease counts as a failed attempt, so a step that keeps crashing workers eventually becomes `failed` instead of looping forever.
+- Workers send heartbeats that extend the lease of a long step, so the lease itself can stay short and a crash is noticed quickly.
 - **The `attemptNumber` check is a fencing token.** A slow worker that returns after its lease expired and the step was re-claimed sends an old `attemptNumber` and is rejected with `ATTEMPT_MISMATCH`. The exercise's own rule already provides the key safety mechanism.
 
 ### 8.3 Observability, audit history and replay
 - Add a `step_attempt` table, written in the same transaction as each transition: `(run_id, step_id, attempt_number, worker_id, claimed_at, completed_at, result)`. This is the audit history.
 - Optionally make it an append-only event log (`RunStarted`, `StepClaimed`, `StepCompleted`, `StepBlocked`). Current state can be rebuilt by replaying events through the same domain methods, which also makes bugs reproducible.
-- Metrics: claim latency, queue depth (runnable steps), retry rate, time in `in_progress`, failed and blocked counts. Trace ids carried from worker requests through logs.
+- Publish those events through a transactional outbox: written in the same transaction as the change, sent to Kafka afterwards. An event is then never lost, and never sent for a change that was rolled back.
+- Metrics: claim latency, queue depth (runnable steps), ready runs, time from a step becoming runnable to being claimed (the direct measure of idle workers), age of the oldest `in_progress` claim, retry rate, failed and blocked counts.
+- `runId` and `stepId` go into the logging MDC, and trace ids are carried from worker requests, so every line for a run can be followed.
 
 ### 8.4 Timeouts, stuck steps and manual retries
 - Timeouts: the lease mechanism in 8.2, with an optional per-step `timeoutSeconds` in the definition.
 - Stuck steps: an admin endpoint lists `in_progress` steps older than a threshold.
-- Manual retry: an admin operation that moves a `failed` step back to `pending` with extra attempts, and un-blocks its dependents (reverse of T5). Recorded in the audit log.
+- Manual retry: an admin operation that moves a `failed` step back to `pending` with extra attempts, and un-blocks its dependents (reverse of T5). Each un-blocked step gets `unmetDependencies` recounted from its dependencies' statuses and joins the ready set if that is 0. Recorded in the audit log.
+- Retry backoff: a `not_before` time on a step with retries left. It joins the ready set only once that time has passed, moved there by a scheduled job. This replaces the immediate retry of D-010.
 - Idempotent completions (D-019): accept a repeated completion with the same worker, attempt and result as a no-op `200`.
 
 ### 8.5 Updating a definition: versioning (D-005, D-043)
@@ -137,3 +179,9 @@ Not built. Definitions are immutable, so a run keeps the one it started with. To
 - **Read:** `GET /workflows/{name}` returns the latest version, and `GET /workflows/{name}/versions/{n}` a specific one.
 
 Rejected: updating in place and blocking updates while a run is active. Runs keep their own definition, so it protects nothing. One stuck run (D-018) would block updates forever, a busy workflow may never have a quiet moment, and the check would need a lock across every run of the workflow, against NFR-2.
+
+### 8.6 Workers that wait instead of polling (D-058)
+A claim from any run means no worker waits while any run has work. When nothing is runnable, workers still poll and get `[]`.
+- Long polling: `POST /claims` takes an optional wait, for example 20 seconds. The request waits on a condition that `DispatchService` signals when the Run platform reports that a step became runnable, and returns as soon as it can claim something, or `[]` when the wait runs out.
+- With PostgreSQL, the signal is `LISTEN`/`NOTIFY` sent when a step becomes runnable. At larger scale, runnable steps are pushed to a message queue and workers consume from it.
+- This removes empty polls and shortens the time between a step becoming runnable and a worker starting it, on every link of the critical path.

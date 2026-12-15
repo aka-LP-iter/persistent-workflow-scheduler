@@ -2,7 +2,7 @@
 
 One row for every **active** decision: what it gives up, and how it scales or what replaces it in production. `decisions.md` holds the reasoning. Update this file in the same commit as any decision. Slice 07 builds the README's trade-offs and assumptions from it.
 
-Last checked against the original exercise (`assessment.md`): 2026-12-14.
+Last checked against the original exercise (`assessment.md`): 2026-12-15.
 
 ## Beyond the exercise
 Places where we are stricter than the exercise, add to it, or settle something it leaves open. Each one belongs in the README as an assumption.
@@ -20,6 +20,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | `requestId` scope | "Idempotent by requestId", then "same workflowName and requestId" | The pair is the key | D-006 |
 | `requestId` matching | Not defined | Compared exactly as sent: never trimmed, upper and lower case differ | D-052 |
 | Reading a definition | Not asked for | `GET /workflows/{workflowName}` | D-033 |
+| Claiming from any run | Claim takes a `runId` | `POST /claims` added next to the required claim within one run; the least recently served ready run goes first | D-058 |
 
 ## Architecture and storage
 | Decision | Trade-off | In production |
@@ -30,7 +31,8 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-015 `run-N` ids | Ids repeat after a restart and across instances. Easy to guess | Database sequence, or UUIDv7 |
 | D-020 Ids in the URL | Differs from the exercise's example bodies. D-038 keeps those working | Add a version prefix such as `/v1` before the first outside client |
 | D-022 No authentication | Anyone can call it, and `workerId` is trusted | Gateway with OAuth or mTLS. Take the worker from its identity |
-| D-044 Lock created with the run | One lock object per run until restart | Disappears with the row lock |
+| D-056 Each platform owns its data | A read across platforms goes through the owner's service, which can cost more than reading the data directly. The packages don't show the platforms | Each platform can become its own service and database; Run publishes events instead of others reading its tables |
+| D-057 Lock stored with the run | The repository port names a `java.util.concurrent` lock. One lock object per run until restart | The repository's row lock, `SELECT … FOR UPDATE` |
 | D-051 Only the change method saves a run | A change that skips it is never saved, and in memory no test notices | Reads are plain queries, only changes write |
 | D-053 The assessment outranks our docs | Rules it fixes, such as claim order and claims per run, can't be changed for throughput | Product requirements or an API contract owned outside the team |
 
@@ -63,6 +65,8 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-050 `Location` on a new run | One more part of the response to keep stable | Include any version prefix in the header |
 | D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
 | D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
+| D-054 Readiness tracked as it changes | Counters and the ready set must stay in step with statuses; a missed update leaves a step stuck or runs it early. A success costs O(d log n) instead of O(1). Guarded by I-10, I-11 and a test that compares with a full scan | `unmet_dependencies` column updated in the same transaction, and a partial index on ready steps (design §8.1) |
+| D-058 Claim from any run, least recently served first | Each claim looks at every run, finished ones included. A busy run is skipped for that claim. Turns ignore run size and priority. Workers still poll when nothing is ready | `ready_step` index plus Dispatch's own `run_turn` table, with `FOR UPDATE SKIP LOCKED` (design §8.1); long polling (§8.6); weighted turns if some runs matter more |
 | D-011 `attemptCount` counts claims | A crashed worker uses up an attempt | Matches lease expiry counting as a failed attempt |
 | D-012 Only the last worker is kept | No history of earlier attempts | `step_attempt` table (design §8.3) |
 | D-016 Blocking applied at once | The failing completion does the whole cascade inside the lock | Same transaction, with one batch update |

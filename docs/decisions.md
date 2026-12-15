@@ -319,7 +319,7 @@ Format:
 - Affects: design.md §8.4 and §8.5, tradeoffs.md
 
 ## D-044: A run's lock is created with the run
-- Status: Active
+- Status: Superseded by D-057
 - Made in: 01-register (decision audit)
 - Context: Extends D-003. design.md §4 created a lock on first use, before looking up the run. Every request with an unknown `runId` would leave a lock in memory forever.
 - Decision: Starting a run creates its lock before the run becomes visible. `withRunLock` only looks locks up, and a missing one means `404 RUN_NOT_FOUND`.
@@ -411,3 +411,48 @@ Format:
 - Trade-off: One more doc to read first, and the assessment wording cannot be refined in place. Rules it fixes (claim order, per-run claim input) cannot be changed for throughput.
 - In production: The assessment's role is taken by product requirements or an API contract owned outside the team.
 - Affects: assessment.md, spec.md (header), AGENTS.md (read order, source-of-truth docs), tradeoffs.md, research-slice and review-slice commands (both copies)
+
+## D-054: Readiness is tracked as it changes
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: The planned claim scanned the whole run for runnable steps on every claim, O(V log V + E). A claim from any run (D-055) also has to ask every run "do you have runnable steps?" after every change, which would be a second scan each time.
+- Decision: Each step keeps `unmetDependencies`: how many of its distinct dependencies have not `succeeded`. Each run keeps a ready set: its runnable steps, sorted by `ClaimOrder` (priority desc, stepId asc), which replaces `ClaimSelector` as the one home of the order rule. Run creation fills both. T1 removes the step from the set. T2 lowers each dependent's count by one and adds any dependent that reaches 0. T3 puts the step back. T5 leaves the set alone, because a blocked step always has a dependency that never succeeded, so it was never in the set (asserted, not handled). A claim takes the first `maxCount` steps of the set. `Run.hasRunnableSteps()` is "the set is not empty". The runnable rule (R-1) and claim order (R-3) do not change. The full scan stays in the tests as an oracle that the set must always match.
+- Trade-off: Counters and the set must stay in step with step statuses. A missed or repeated update would leave a step stuck or run it too early. Invariants I-10 and I-11 and the oracle test guard this. Success now costs O(d log n) for d dependents, instead of O(1).
+- In production: An `unmet_dependencies` column, updated in the same transaction as the status, and a partial index on ready steps (design §8.1).
+- Affects: spec.md §1, state-machine.md §2 and §4 and §5, design.md §1 and §2 and §5 and §8.1, test-plan.md (T-52, T-53, T-74, T-75, T-90, T-104), slices.md (03, 04, 05), tradeoffs.md
+
+## D-055: Workers can claim from any run, and ready runs take turns
+- Status: Superseded by D-058
+- Made in: between slices 02 and 03
+- Context: The assessment's claim takes a `runId`, so a worker only claims from runs it knows. A worker can sit idle while another run has runnable steps, and a run no worker knows about is never picked.
+- Decision: Add `POST /claims` with `{workerId, maxCount}`, next to the per-run claim, which does not change. `ReadyRuns` (a port in `domain`, `InMemoryReadyRuns` in `persistence`) is a queue of the runs that have runnable steps, without duplicates. A claim from any run takes the run at the head, claims one step from it with the per-run claim, and puts it back at the tail if it still has runnable steps. It repeats until it has `maxCount` steps or the queue is empty. Runs take turns one step at a time. Priority orders steps only within a run, because priorities in different workflows are set by different clients. Each run's place in the queue is set under its lock at the end of every change. Built in a new slice, `05b-claim-any-run`, after blocking, so the queue is kept up to date once against the finished state machine. It is numbered 05b so that the open issues and handoffs that name slice 06 stay correct.
+- Trade-off: One index shared by all runs, with a short lock, so operations on different runs are no longer fully independent (NFR-2 reworded). Turns ignore run size and priority. One run lock is taken per step claimed. Workers still poll when nothing is ready.
+- In production: A query that picks the least recently served ready run with `FOR UPDATE SKIP LOCKED` (design §8.1), and long polling instead of empty polls (design §8.6).
+- Affects: spec.md §1 and §2.8 and R-8 and NFR-2 and NFR-9 and NFR-22 and NFR-23 and §7, state-machine.md §4 and §5, design.md §1 and §2 and §4 and §5 and §8, test-plan.md (T-91 to T-98, T-103, T-104, T-107), slices.md (03, 05b, 06), tradeoffs.md
+
+## D-056: Each platform owns its data, and changes go through it
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: D-055 made every change to a run also update a queue shared by all runs, under a second lock, with a lock-order rule and invariant I-12. The cross-run claim reached into run state, and run code had to know about it.
+- Decision: The service has three platforms. Each is one application service plus the store that only it uses. **Workflow** (`WorkflowService`, `WorkflowDefinitionRepository`) owns definitions. **Run** (`RunService`, `RunRepository`) owns runs, their steps and ready sets, each run's lock, and the `(workflowName, requestId)` index. **Dispatch** (`DispatchService`) owns the turn order for claims from any run. A platform reads or changes another platform's data only by calling its service. Calls go one way: Dispatch → Run → Workflow, and Run never calls Dispatch. The layered package layout in AGENTS.md stays. This is an ownership rule inside it, enforced by an ArchUnit test: only the owning service depends on a store.
+- Trade-off: A read across platforms goes through the owner's service, which can cost more than reading the data directly. For example, Dispatch asks Run which runs have work instead of keeping its own list. The packages don't show the platforms; design.md §2 and the ArchUnit rule do.
+- In production: Each platform can become its own service with its own database. Workflow and Run talk only when a run starts, because the run keeps a snapshot. Run publishes events, such as "a step became runnable", that other platforms consume without writing to its tables.
+- Affects: AGENTS.md (design rules), design.md §1 and §2, test-plan.md (T-54), slices.md (03), tradeoffs.md
+
+## D-057: A run's lock is stored with the run
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: Supersedes D-044. A run's data was spread over three maps: `RunLocks`, the runs by id, and the idempotency index. D-044 had to make sure the lock existed before the run became visible. Under D-056, the lock is the Run platform's data.
+- Decision: `InMemoryRunRepository` keeps one entry per run, holding the run and its lock, created together inside the idempotent `createIfAbsent`. `RunRepository.findLock(runId)` returns the lock. `RunService` still takes and releases it, so locking stays in the application layer. An unknown `runId` has no entry, so it gets `404 RUN_NOT_FOUND` and nothing is created. `RunLocks` is removed. Built in slice 03, which changes `RunService` anyway (D-051).
+- Trade-off: The repository port names `java.util.concurrent.locks.Lock`, which `domain` may use (`java.*` only). One lock object is kept per run until restart, as before.
+- In production: The lock is `SELECT … FOR UPDATE` on the run row, which is a repository call. The lock was always going to belong to the store.
+- Affects: design.md §3 and §4 and §8.1, test-plan.md (T-48), slices.md (03), tradeoffs.md
+
+## D-058: A claim from any run serves the least recently served run
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: Supersedes D-055. Its `ReadyRuns` queue was Dispatch data that the Run platform had to keep up to date, which breaks D-056, and it needed a second lock, a lock-order rule and I-12.
+- Decision: `POST /claims` with `{workerId, maxCount}` stays as in D-055, next to the unchanged per-run claim. `DispatchService` keeps only `lastServed` per run: a number from a counter that grows by one each turn. It is a counter and not a clock, so tests are deterministic. To claim, it asks `RunService.runsWithRunnableSteps()`, which leaves out any run whose lock is held instead of waiting for it. It orders those runs least recently served first, with runs never served first and ties broken by `runId`. It then goes through them taking one step per turn with `RunService.tryClaim(runId, workerId, 1)`, which also skips a run whose lock is held or that has nothing left, and gives each run served a new `lastServed`. It repeats passes until it has `maxCount` steps or a pass claims nothing. The Run platform does not know Dispatch exists. Losing the turn order, for example on restart, costs fairness only. Priority orders steps only within a run, because priorities in different workflows are set by different clients. Built in slice `05b-claim-any-run`, after blocking, numbered 05b so that the open issues and handoffs that name slice 06 stay correct.
+- Trade-off: Each claim from any run looks at every run, finished ones included, instead of the head of a queue: O(R) short lock attempts for R runs. A run busy with another operation is skipped for that claim, so the no-idle guarantee holds when nothing else runs at the same moment. Turns ignore run size and priority. Workers still poll when nothing is ready.
+- In production: The `ready_step` partial index answers which runs have work. Dispatch's own `run_turn` table holds `last_served_at`. `FOR UPDATE SKIP LOCKED` does what `tryLock` does (design §8.1). Long polling on the Run platform's "step became runnable" event replaces empty polls (design §8.6).
+- Affects: spec.md §1 and §2.8 and R-8 and NFR-2 and NFR-9 and NFR-22 and NFR-23 and §7, state-machine.md §4 and §5, design.md §1 and §2 and §4 and §5 and §8, test-plan.md (T-91 to T-98, T-103, T-104, T-107), slices.md (05b, 06), tradeoffs.md

@@ -12,13 +12,15 @@
 ## 2. Step transitions
 | ID | From | To | Trigger | Guard | Effects |
 |---|---|---|---|---|---|
-| T1 | `pending` | `in_progress` | claim | all dependencies `succeeded`; selected within `maxCount` by priority desc, stepId asc | `attemptCount += 1`; `lastWorkerId = workerId`; claim returns `attemptNumber = attemptCount` |
-| T2 | `in_progress` | `succeeded` | complete `success` | `workerId` and `attemptNumber` match | none beyond status |
-| T3 | `in_progress` | `pending` | complete `fail` | match, and `attemptCount < maxAttempts` | step is claimable again at once (D-010) |
+| T1 | `pending` | `in_progress` | claim | all dependencies `succeeded`; selected within `maxCount` by priority desc, stepId asc | `attemptCount += 1`; `lastWorkerId = workerId`; claim returns `attemptNumber = attemptCount`; step leaves the ready set |
+| T2 | `in_progress` | `succeeded` | complete `success` | `workerId` and `attemptNumber` match | each dependent's `unmetDependencies -= 1`; a dependent that reaches 0 joins the ready set (D-054) |
+| T3 | `in_progress` | `pending` | complete `fail` | match, and `attemptCount < maxAttempts` | step is claimable again at once (D-010): it rejoins the ready set |
 | T4 | `in_progress` | `failed` | complete `fail` | match, and `attemptCount == maxAttempts` | run T5 for all dependents |
-| T5 | `pending` | `blocked` | a dependency moved to `failed` or `blocked` | — | repeat T5 for this step's dependents (transitive, same operation) |
+| T5 | `pending` | `blocked` | a dependency moved to `failed` or `blocked` | — | repeat T5 for this step's dependents (transitive, same operation); ready set unchanged, because a blocked step was never in it |
 
 No other transition exists. Any completion attempted outside T2 to T4 is rejected (see spec §2.4). Terminal statuses never change.
+
+When a run starts, every step is `pending` with `unmetDependencies` = its number of distinct dependencies, and the steps with 0 form the ready set (D-054).
 
 Why an `in_progress` step can never be blocked: it was claimed only after all its dependencies `succeeded`, and `succeeded` is terminal. So T5 only ever applies to `pending` steps.
 
@@ -57,9 +59,11 @@ These must hold after every operation. Tests should assert them.
 - I-7: A step is `in_progress` for at most one worker and one attempt at a time.
 - I-8: Run status matches §3 at every read.
 - I-9: The step set and the definition snapshot of a run never change after the run starts.
+- I-10: A step is in its run's ready set ⇔ it is `pending` and `unmetDependencies == 0` (D-054). So the ready set holds exactly the runnable steps.
+- I-11: `unmetDependencies` = the number of the step's distinct dependencies that are not `succeeded`.
 
 ## 5. Atomicity (D-003)
-Every operation that changes a run runs under that run's lock: load → domain method → save. The domain method either applies all its changes or throws before applying any. So a claim of N steps, or a failure plus its blocking cascade, is never seen half-done.
+Every operation that changes a run runs under that run's lock: load → domain method → save. The domain method either applies all its changes or throws before applying any. So a claim of N steps, or a failure plus its blocking cascade, is never seen half-done. The counters and the ready set are part of the run, so they change in the same all-or-nothing step. Nothing outside the run is updated when it changes: a claim from any run asks the Run platform which runs have work (D-058).
 
 ## 6. Worked example (failure variant from spec §6)
 | After | load-model | validate-schema | write-audit | persist-metadata | publish-event | run |
