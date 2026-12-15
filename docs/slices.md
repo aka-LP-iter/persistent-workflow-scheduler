@@ -63,3 +63,10 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Read:** decisions.md (all active), tradeoffs.md, design §8, STATUS.md.
 - **Checklist:** README covers each exercise deliverable (run instructions, storage choice, assumptions, trade-offs); every added assumption (`docs/tradeoffs.md`, "Beyond the exercise") is listed; follow-up questions each have a short answer; commands in the README actually work from a fresh clone.
 - **Not doing:** code changes, except fixing anything the README review exposes.
+
+## 08-run-restore: Run restore and store-owned locking
+- **Goal:** make "a database adapter replaces the in-memory one without touching the domain" true (D-072), found by a post-submission evaluation.
+- **Delivers:** `RunSnapshot`, `Run.snapshot()`, `Run.restore` with its reachability checks; `RunRepository` with `exists`, `read`, `update` and `LockMode` in place of `findById`, `findLock` and `save`; `RunService` on the new port; a test-only snapshot store.
+- **Read:** state-machine §4, §5; design §2, §3, §4, §8.1; decisions D-051, D-057, D-060, D-061, D-063.
+- **Tests:** T-113 to T-116.
+- **Not doing:** a real database adapter, behaviour changes visible through the API.

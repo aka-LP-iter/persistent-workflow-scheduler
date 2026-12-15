@@ -35,14 +35,21 @@ public final class Run {
 
     /** Starts with every step pending, and the steps with no dependencies ready (D-054). */
     public Run(String runId, String requestId, WorkflowDefinition definition) {
+        this(runId, requestId, definition, 0, freshStates(definition));
+    }
+
+    /** Builds the ready set (I-10) and the reverse dependency map from the given states, one per step. */
+    private Run(String runId, String requestId, WorkflowDefinition definition, long version,
+                Map<String, StepState> states) {
         this.runId = runId;
         this.requestId = requestId;
         this.definition = definition;
+        this.version = version;
         Map<String, List<String>> dependents = new HashMap<>();
         for (StepDefinition step : definition.steps()) {
-            StepState state = new StepState(step);
+            StepState state = states.get(step.stepId());
             stepStates.put(step.stepId(), state);
-            if (state.unmetDependencies() == 0) {
+            if (state.status() == StepStatus.PENDING && state.unmetDependencies() == 0) {
                 readySet.add(step);
             }
             dependents.putIfAbsent(step.stepId(), new ArrayList<>());
@@ -52,6 +59,105 @@ public final class Run {
         }
         dependents.replaceAll((stepId, ids) -> List.copyOf(ids));
         this.dependentsByStepId = Collections.unmodifiableMap(dependents);
+    }
+
+    private static Map<String, StepState> freshStates(WorkflowDefinition definition) {
+        Map<String, StepState> states = new HashMap<>();
+        for (StepDefinition step : definition.steps()) {
+            states.put(step.stepId(), new StepState(step));
+        }
+        return states;
+    }
+
+    /**
+     * Rebuilds a run from its stored state, as a database adapter loads it (D-072). The ready set and the unmet
+     * dependency counts are worked out from the step statuses, so they cannot disagree with them.
+     * Checks the stored state first and builds nothing if it is broken.
+     *
+     * @throws IllegalArgumentException if the state could not have been reached through {@link #claim} and
+     *         {@link #complete}: a step missing, unknown or repeated, one of I-1 to I-6 broken (state-machine §4),
+     *         or a step with an attempt whose dependencies have not all succeeded.
+     *         That means the store is corrupt, not that a client sent something wrong.
+     */
+    public static Run restore(RunSnapshot snapshot) {
+        String runId = snapshot.runId();
+        require(!IdRules.isMissing(runId), runId, "runId is blank");
+        require(!IdRules.isMissing(snapshot.requestId()), runId, "requestId is blank");
+        require(snapshot.version() >= 0, runId, "version is negative");
+        require(snapshot.definition() != null, runId, "the definition is missing");
+
+        // Trusted as valid (D-042): an adapter rebuilds it through DefinitionValidator (design §8.1).
+        WorkflowDefinition definition = snapshot.definition();
+        Map<String, RunSnapshot.Step> stored = new HashMap<>();
+        for (RunSnapshot.Step step : snapshot.steps()) {
+            require(stored.put(step.stepId(), step) == null, runId, "step " + step.stepId() + " appears twice");
+        }
+        require(stored.size() == definition.steps().size()
+                        && definition.steps().stream().allMatch(step -> stored.containsKey(step.stepId())),
+                runId, "the stored steps are not the definition's steps (I-9)");
+
+        Map<String, StepState> states = new HashMap<>();
+        for (StepDefinition step : definition.steps()) {
+            RunSnapshot.Step state = stored.get(step.stepId());
+            checkStoredStep(runId, step, state, stored);
+            int unmet = (int) step.dependencies().stream()
+                    .filter(dependency -> stored.get(dependency).status() != StepStatus.SUCCEEDED)
+                    .count();
+            states.put(step.stepId(),
+                    new StepState(step, state.status(), state.attemptCount(), state.lastWorkerId(), unmet));
+        }
+        return new Run(runId, snapshot.requestId(), definition, snapshot.version(), states);
+    }
+
+    /** I-1 to I-6 for one stored step, and the facts T1 to T5 always leave behind (state-machine §2, §4). */
+    private static void checkStoredStep(
+            String runId, StepDefinition step, RunSnapshot.Step state, Map<String, RunSnapshot.Step> stored) {
+        String id = "step " + step.stepId();
+        StepStatus status = state.status();
+        int attempts = state.attemptCount();
+        require(status != null, runId, id + " has no status");
+        require(attempts >= 0 && attempts <= step.maxAttempts(), runId, id + " breaks I-1");
+        require((attempts == 0) == (state.lastWorkerId() == null), runId,
+                id + " must have a worker exactly when it has an attempt");
+
+        boolean allDependenciesSucceeded = step.dependencies().stream()
+                .allMatch(dependency -> stored.get(dependency).status() == StepStatus.SUCCEEDED);
+        boolean anyDependencyStopped = step.dependencies().stream()
+                .map(dependency -> stored.get(dependency).status())
+                .anyMatch(dependency -> dependency == StepStatus.FAILED || dependency == StepStatus.BLOCKED);
+
+        switch (status) {
+            case PENDING -> require(attempts < step.maxAttempts(), runId, id + " breaks I-3");
+            case IN_PROGRESS, SUCCEEDED -> {
+                require(attempts >= 1, runId, id + " breaks I-2: it was never claimed");
+                require(allDependenciesSucceeded, runId, id + " breaks I-4");
+            }
+            case FAILED -> require(attempts == step.maxAttempts(), runId, id + " failed with attempts left");
+            case BLOCKED -> {
+                require(attempts == 0, runId, id + " breaks I-6");
+                require(anyDependencyStopped, runId, id + " is blocked with no failed or blocked dependency");
+            }
+        }
+        // A step with an attempt was claimed (T1), so every dependency had succeeded then, and succeeded is
+        // terminal. Covers failed steps and retried pending ones, which I-4 does not name.
+        require(attempts == 0 || allDependenciesSucceeded, runId,
+                id + " has an attempt but a dependency that has not succeeded");
+        require(!anyDependencyStopped || status == StepStatus.BLOCKED, runId, id + " breaks I-5");
+    }
+
+    private static void require(boolean condition, String runId, String problem) {
+        if (!condition) {
+            throw new IllegalArgumentException("Stored run " + runId + " is not a reachable state: " + problem);
+        }
+    }
+
+    /** The run's state as a store keeps it (D-072); {@link #restore} turns it back into an equal run. */
+    public RunSnapshot snapshot() {
+        List<RunSnapshot.Step> steps = stepStates.entrySet().stream()
+                .map(entry -> new RunSnapshot.Step(entry.getKey(), entry.getValue().status(),
+                        entry.getValue().attemptCount(), entry.getValue().lastWorkerId()))
+                .toList();
+        return new RunSnapshot(runId, requestId, definition, version, steps);
     }
 
     /** @throws DomainException with {@link ErrorCode#INVALID_MAX_COUNT} if missing or below 1; no upper limit (R-5, D-039) */

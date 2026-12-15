@@ -5,7 +5,7 @@ import com.kjhaveri.scheduler.domain.CompletionOutcome;
 import com.kjhaveri.scheduler.domain.DomainException;
 import com.kjhaveri.scheduler.domain.ErrorCode;
 import com.kjhaveri.scheduler.domain.ReadinessOracle;
-import com.kjhaveri.scheduler.domain.Run;
+import com.kjhaveri.scheduler.domain.RunRepository;
 import com.kjhaveri.scheduler.domain.RunStatus;
 import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
@@ -24,7 +24,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -94,14 +93,10 @@ class ConcurrentStressTest {
         assertThat(completed).as("every claimed attempt completed once").isEqualTo(claimed);
         for (String runId : runIds) {
             assertThat(runService.getSummary(runId).runStatus()).as(runId).isNotEqualTo(RunStatus.RUNNING);
-            Lock lock = repository.findLock(runId).orElseThrow();
-            lock.lock();
-            try {
-                Run run = repository.findById(runId).orElseThrow();
+            repository.read(runId, RunRepository.LockMode.WAIT, run -> {
                 ReadinessOracle.assertInvariants(run, workflowService.getWorkflow(run.workflowName()));
-            } finally {
-                lock.unlock();
-            }
+                return run;
+            }).orElseThrow();
         }
     }
 

@@ -1,6 +1,8 @@
 package com.kjhaveri.scheduler.application;
 
 import com.kjhaveri.scheduler.domain.ClaimedStep;
+import com.kjhaveri.scheduler.domain.Run;
+import com.kjhaveri.scheduler.domain.RunRepository;
 import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
@@ -116,8 +118,7 @@ class RunServiceTryClaimTest {
     void tryClaimOnUnknownRun() {
         assertThat(runService.tryClaim("run-404", "w1", 1)).isEmpty();
 
-        assertThat(repository.findLock("run-404")).isEmpty();
-        assertThat(repository.findById("run-404")).isEmpty();
+        assertThat(repository.exists("run-404")).isFalse();
         assertThat(repository.saves).isZero();
     }
 
@@ -126,6 +127,6 @@ class RunServiceTryClaimTest {
     }
 
     private long version(String runId) {
-        return repository.findById(runId).orElseThrow().version();
+        return repository.read(runId, RunRepository.LockMode.WAIT, Run::version).orElseThrow();
     }
 }

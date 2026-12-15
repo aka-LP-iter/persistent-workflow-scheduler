@@ -38,28 +38,31 @@ Calls go one way: Dispatch → Run → Workflow. Run reads a definition once, wh
 | `DefinitionValidator` | class | turns a `WorkflowDefinitionDraft` into a `WorkflowDefinition`; collects every validation error (spec §4.1), detects cycles |
 | `StepStatus`, `RunStatus` | enums | the statuses in state-machine.md |
 | `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId`, `unmetDependencies` (D-054); one method per transition, each checking the current status |
-| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, the ready set (D-054), `version` (starts at 0; each method that changes state adds 1 once per call, only if it changed something, D-060); methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `hasRunnableSteps()`, `status()`, `summary()` |
+| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, the ready set (D-054), `version` (starts at 0; each method that changes state adds 1 once per call, only if it changed something, D-060); methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `hasRunnableSteps()`, `status()`, `summary()`, `snapshot()`, and `static restore(RunSnapshot)`, which rebuilds a run from stored values after checking them against I-1 to I-6 (D-072) |
+| `RunSnapshot` | record | what a store keeps about a run: ids, definition, `version`, and per step `status`, `attemptCount`, `lastWorkerId`. The ready set and unmet counts are derived on restore, never stored (D-072) |
 | `ClaimOrder` | comparator | the claim order rule: priority desc, then stepId asc (R-3). The ready set is sorted by it, so the rule has one home (D-054) |
 | `DomainException` + `ErrorCode` | exception + enum | every rule violation; `api` maps codes to HTTP status |
-| `WorkflowDefinitionRepository`, `RunRepository` | interfaces (ports) | storage, implemented in `persistence` |
+| `WorkflowDefinitionRepository`, `RunRepository` | interfaces (ports) | storage, implemented in `persistence`. `RunRepository` reaches a run only through `read` and `update`, which run the caller's function under the run's lock (D-072) |
 
 The `Run` precomputes a reverse dependency map (step → its dependents) at creation. A success uses it to update its dependents' `unmetDependencies` (D-054), and a final failure uses it for blocking.
 
 ## 3. Storage (D-002)
 - `InMemoryWorkflowDefinitionRepository`: `ConcurrentHashMap<String, WorkflowDefinition>`; `putIfAbsent` makes duplicate registration atomic.
-- `InMemoryRunRepository` (D-057, from slice 03):
+- `InMemoryRunRepository` (D-057 from slice 03, then D-072 from slice 08):
   - `ConcurrentHashMap<String, RunEntry>` by `runId`, where an entry holds the `Run` and its lock, created together
   - `ConcurrentHashMap<IdempotencyKey, String>` mapping `(workflowName, requestId)` → `runId`
   - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run, with its lock (NFR-3).
   - `runIds()` copies the key set of the run map: every run id, weakly consistent, so a run created during the call may be missing (D-063).
+  - `read` and `update` (D-072) take the entry's lock (wait or skip), apply the function, and release it. The entry holds the `Run` object itself, so `update` has nothing to copy: the change is stored as it is applied, and `afterSave` runs next, still under the lock. It never calls `Run.snapshot` or `Run.restore`; a database adapter does (§8.1).
+  - `findLock(runId)` is public on this class but not on the port: tests use it to make a run busy or to check who holds the lock.
 - `DispatchService` keeps `ConcurrentHashMap<String, Long>` of `lastServed` per `runId` and an `AtomicLong` turn counter (D-058). Not behind a port: it is a hint, and losing it on restart costs fairness only.
 - Each `Run` keeps the definition it started with as its snapshot. The repository stores the `Run` itself, not a copy, so it is only used under its lock (D-051). Nothing outside the aggregate holds references to its `StepState`s.
 
 ## 4. Concurrency (D-003)
-- One `ReentrantLock` per run, stored with the run and created with it (D-057). `RunRepository.findLock(runId)` returns it; the application layer takes and releases it.
-- `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND` in wait mode, an empty result in skip mode) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
-- Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051), then writes the change's `step_transition` log lines, still before unlocking (D-061). It is the only way to change a run.
-- Both methods take a lock mode (D-063): wait (`lock()`) for start, summary, claim within one run and complete; skip (`tryLock()`, giving nothing for a busy run) for `runsWithRunnableSteps()` and `tryClaim`.
+- One lock per run, owned by the store (D-072). In memory it is a `ReentrantLock` stored with the run and created with it; in a database it is the run row's lock (§8.1). `RunService` never sees it.
+- `RunService.withRunLock(runId, mode, fn)` is the only way to read a run: it calls `repository.read`, which locks → loads → applies `fn` → unlocks (in `finally`). Empty under wait mode means the run is unknown → `404 RUN_NOT_FOUND`; under skip mode, unknown or busy. It does not save.
+- Claim and complete go through one method, `changeRun`, which calls `repository.update`: the store applies the change and saves the run before unlocking (D-051), then calls back so `RunService` writes the change's `step_transition` log lines, still before unlocking (D-061). It is the only way to change a run.
+- Both methods take a lock mode, `RunRepository.LockMode` (D-063): wait (`lock()`) for start, summary, claim within one run and complete; skip (`tryLock()`, giving nothing for a busy run) for `runsWithRunnableSteps()` and `tryClaim`.
 - Claims on different runs never share a lock (NFR-2). A run lock is the only lock in the service.
 - A claim from any run uses `tryLock`: a run that another operation holds is skipped, never waited for (D-058), and left out for the rest of that claim (D-066). It holds one run lock at a time, so it can't deadlock.
 - A run change updates nothing outside the run. `DispatchService` updates its own `lastServed` map after a turn, outside any run lock. So two claims from any run at the same moment can read the same `lastServed` values and serve the same run first; turn order is exact only between claims that do not overlap (D-065).
@@ -128,7 +131,7 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 ### 8.1 Safe claiming across multiple app instances
 In-memory state and per-process locks stop working with more than one instance: each instance has its own copy of the run and its locks only coordinate its own threads, so two workers routed to different instances could claim the same step, and idempotent start could create two runs.
 
-The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain code does not change. In the application layer, `RunService.withRunLock` changes from an in-process lock to a database transaction (D-057).
+The fix is to move state and coordination into one shared store: PostgreSQL behind the same repository interfaces. The domain and application code do not change: the PostgreSQL adapter's `read` and `update` open a transaction where the in-memory one takes a `ReentrantLock` (D-072). A run is loaded with `Run.restore` and saved from `Run.snapshot()`; a test-only store that keeps nothing but snapshots already runs `RunService` unchanged (T-115).
 
 ```sql
 CREATE TABLE workflow_definition (workflow_name TEXT PRIMARY KEY, definition JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL);
@@ -144,7 +147,9 @@ CREATE INDEX ready_step ON step_state (run_id, priority DESC, step_id)
   WHERE status = 'pending' AND unmet_dependencies = 0;
 ```
 
-- **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load steps, run the same domain method, update the changed rows, `COMMIT`. All instances serialize on the run row.
+- **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load the steps into `Run.restore`, run the same domain method, write the changed rows from `Run.snapshot()` (status, attempt count, worker, and `unmet_dependencies`, which the adapter recomputes for the index), call `afterSave`, `COMMIT`. All instances serialize on the run row. Skip mode is `FOR UPDATE SKIP LOCKED`: no row means busy or unknown.
+  - The definition is stored as JSON and rebuilt through `DefinitionValidator`, never with the record constructor, because `Run.restore` trusts it to be valid (D-042) and checks only the step states against it.
+  - `afterSave` (the `step_transition` log lines, D-061) runs before `COMMIT`, while the row is still locked, so a run's lines stay in order across instances. If the commit then fails, the lines describe a change that was not stored; they are diagnostics, not the record of truth.
 - **Run ids → database sequence:** the in-process counter (D-015) would hand out the same `run-N` on two instances, or again after a restart.
 - **Idempotent start → unique constraint:** `INSERT … ON CONFLICT (workflow_name, request_id) DO NOTHING RETURNING run_id`; if nothing returns, read the existing run.
 - **Ready set → partial index (D-054):** `unmet_dependencies` is updated in the same transaction as the status change, and the `ready_step` index is the ready set. `priority` is copied into `step_state` from the definition for this index.

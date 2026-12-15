@@ -16,9 +16,18 @@ final class StepState {
     private int unmetDependencies;
 
     StepState(StepDefinition definition) {
-        this.definition = definition;
         // The definition's dependencies are already distinct (D-014).
-        this.unmetDependencies = definition.dependencies().size();
+        this(definition, StepStatus.PENDING, 0, null, definition.dependencies().size());
+    }
+
+    /** A stored state (D-072). {@link Run#restore} checks it against the invariants first; this does not. */
+    StepState(StepDefinition definition, StepStatus status, int attemptCount, String lastWorkerId,
+              int unmetDependencies) {
+        this.definition = definition;
+        this.status = status;
+        this.attemptCount = attemptCount;
+        this.lastWorkerId = lastWorkerId;
+        this.unmetDependencies = unmetDependencies;
     }
 
     StepDefinition definition() {

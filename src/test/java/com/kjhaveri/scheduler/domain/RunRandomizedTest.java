@@ -124,9 +124,15 @@ class RunRandomizedTest {
         assertThat(run.summary()).as("summary after a rejected completion").isEqualTo(before);
     }
 
+    /** Also T-113: the run's stored state restores to an equal run after every operation (D-072). */
     private static void check(Run run, WorkflowDefinition definition) {
         ReadinessOracle.assertInvariants(run, definition);
         ReadinessOracle.assertSnapshotUnchanged(run, definition, RUN_ID, REQUEST_ID);
+
+        Run restored = Run.restore(run.snapshot());
+        assertThat(restored.snapshot()).as("T-113 snapshot after restore").isEqualTo(run.snapshot());
+        assertThat(restored.readyStepIds()).as("T-113 ready set after restore").isEqualTo(run.readyStepIds());
+        ReadinessOracle.assertInvariants(restored, definition);
     }
 
     /**

@@ -7,9 +7,11 @@ import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Counts saves, and otherwise behaves like the real repository. */
+/** Counts saves (updates whose change was applied and stored), and otherwise behaves like the real repository. */
 final class RecordingRunRepository implements RunRepository {
 
     private final InMemoryRunRepository delegate = new InMemoryRunRepository();
@@ -21,8 +23,8 @@ final class RecordingRunRepository implements RunRepository {
     }
 
     @Override
-    public Optional<Run> findById(String runId) {
-        return delegate.findById(runId);
+    public boolean exists(String runId) {
+        return delegate.exists(runId);
     }
 
     @Override
@@ -31,13 +33,20 @@ final class RecordingRunRepository implements RunRepository {
     }
 
     @Override
-    public Optional<Lock> findLock(String runId) {
-        return delegate.findLock(runId);
+    public <T> Optional<T> read(String runId, LockMode mode, Function<Run, T> query) {
+        return delegate.read(runId, mode, query);
     }
 
     @Override
-    public void save(Run run) {
-        saves++;
-        delegate.save(run);
+    public <T> Optional<T> update(String runId, LockMode mode, Function<Run, T> change, Consumer<T> afterSave) {
+        return delegate.update(runId, mode, change, result -> {
+            saves++;
+            afterSave.accept(result);
+        });
+    }
+
+    /** See {@link InMemoryRunRepository#findLock}. */
+    Optional<Lock> findLock(String runId) {
+        return delegate.findLock(runId);
     }
 }
