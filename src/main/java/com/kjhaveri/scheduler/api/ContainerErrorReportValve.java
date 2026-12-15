@@ -11,7 +11,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Writes the standard body for errors Tomcat raises itself, before Spring runs: an encoded {@code /}, {@code \} or NUL
- * in the path, or a request line or headers over 8 KB (NFR-11, D-070). Replaces Tomcat's HTML error page on the host.
+ * in the path, a request line or headers over 8 KB, an unknown HTTP version or {@code Transfer-Encoding} (NFR-11,
+ * D-070). Replaces Tomcat's HTML error page on the host. The last two are 505 and 501, answered as 400
+ * {@code REQUEST_REJECTED}: a client error is never a 500 (D-027).
  * A response that already has a body (every error our code or {@code /error} answers) is left alone; a status
  * other than 400, 404 or 5xx keeps Tomcat's own page (D-070 lists them).
  */
@@ -50,7 +52,7 @@ public class ContainerErrorReportValve extends ErrorReportValve {
 
     /** {@code null}: not ours to answer, Tomcat's page stays. */
     static ApiErrorCode codeFor(int status) {
-        if (status == 400) {
+        if (status == 400 || ApiErrorController.isCausedByClient(status)) {
             return ApiErrorCode.REQUEST_REJECTED;
         }
         if (status == 404) {

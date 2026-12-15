@@ -59,6 +59,8 @@ class FrameworkGapTest {
             "415, 415, UNSUPPORTED_MEDIA_TYPE",
             "500, 500, INTERNAL_ERROR",
             "503, 500, INTERNAL_ERROR",
+            "501, 400, REQUEST_REJECTED",
+            "505, 400, REQUEST_REJECTED",
             "400, 400, REQUEST_REJECTED",
             "413, 400, REQUEST_REJECTED",
             "431, 400, REQUEST_REJECTED"})

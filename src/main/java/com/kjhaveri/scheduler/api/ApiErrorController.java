@@ -37,17 +37,25 @@ class ApiErrorController implements ErrorController {
         if (status == 415) {
             return ApiErrorCode.UNSUPPORTED_MEDIA_TYPE;
         }
-        if (status >= 500) {
+        if (status >= 500 && !isCausedByClient(status)) {
             return ApiErrorCode.INTERNAL_ERROR;
         }
         return ApiErrorCode.REQUEST_REJECTED;
+    }
+
+    /**
+     * 501 (an unknown {@code Transfer-Encoding}) and 505 (an unknown HTTP version) are 5xx only by HTTP's numbering:
+     * the client's request caused them, and a client error is never reported as a 500 (D-027, D-070).
+     */
+    static boolean isCausedByClient(int status) {
+        return status == 501 || status == 505;
     }
 
     /** Fixed messages: the forwarded request's own values are never echoed (D-046, D-068). */
     static String messageFor(ApiErrorCode code) {
         return switch (code) {
             case ENDPOINT_NOT_FOUND -> GlobalErrorHandler.ENDPOINT_NOT_FOUND_MESSAGE;
-            case METHOD_NOT_ALLOWED -> "The method is not supported for this endpoint";
+            case METHOD_NOT_ALLOWED -> GlobalErrorHandler.METHOD_NOT_ALLOWED_MESSAGE;
             case UNSUPPORTED_MEDIA_TYPE -> GlobalErrorHandler.UNSUPPORTED_MEDIA_TYPE_MESSAGE;
             case INTERNAL_ERROR -> GlobalErrorHandler.INTERNAL_ERROR_MESSAGE;
             default -> REQUEST_REJECTED_MESSAGE;

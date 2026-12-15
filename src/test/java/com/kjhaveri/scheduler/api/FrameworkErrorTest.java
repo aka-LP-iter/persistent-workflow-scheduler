@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,6 +69,14 @@ class FrameworkErrorTest {
         expectStandardBody(mockMvc.perform(get("/test/echo")), "METHOD_NOT_ALLOWED")
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string("Allow", "POST"));
+    }
+
+    @Test
+    @DisplayName("T-110 a wrong method gets a fixed message: the client's method is never echoed (D-068)")
+    void wrongMethodIsNotEchoed() throws Exception {
+        expectStandardBody(mockMvc.perform(request(HttpMethod.valueOf("FOO%"), "/test/echo")), "METHOD_NOT_ALLOWED")
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.message").value("The method is not supported for this endpoint"));
     }
 
     @Test

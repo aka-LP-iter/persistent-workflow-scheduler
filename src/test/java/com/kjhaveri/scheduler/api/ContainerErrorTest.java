@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import java.io.ByteArrayInputStream;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,6 +59,21 @@ class ContainerErrorTest {
         HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/" + "x".repeat(10_000))).GET());
 
         assertStandardBody(response, 400, "REQUEST_REJECTED");
+    }
+
+    @ParameterizedTest(name = "T-111 a request Tomcat answers with a 5xx of the client's making ({0}) is 400 REQUEST_REJECTED, never a 500")
+    @ValueSource(strings = {
+            "GET /runs/x HTTP/9.9\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "POST /claims HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: foo\r\nConnection: close\r\n\r\n"})
+    void clientCausedServerStatuses(String rawRequest) throws Exception {
+        String response = sendRaw(rawRequest);
+
+        String statusLine = response.substring(0, response.indexOf("\r\n"));
+        String headers = response.substring(0, response.indexOf("\r\n\r\n")).toLowerCase(Locale.ROOT);
+        String body = response.substring(response.indexOf("\r\n\r\n") + 4);
+        assertThat(statusLine).as("status line, response: %s", response).startsWith("HTTP/1.1 400");
+        assertThat(headers).contains("content-type: application/json");
+        assertThat(body).startsWith("{\"code\":\"REQUEST_REJECTED\",\"message\":\"");
     }
 
     @Test
@@ -101,6 +118,16 @@ class ContainerErrorTest {
 
     private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
         return client.send(request.timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** For requests the JDK client refuses to build, such as an unknown HTTP version. Reads until the server closes. */
+    private String sendRaw(String rawRequest) throws Exception {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout(10_000);
+            socket.getOutputStream().write(rawRequest.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private URI uri(String path) {

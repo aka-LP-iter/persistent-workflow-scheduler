@@ -15,7 +15,9 @@ class ContainerErrorReportValveTest {
             "404, ENDPOINT_NOT_FOUND",
             "500, INTERNAL_ERROR",
             "503, INTERNAL_ERROR",
-            "505, INTERNAL_ERROR"})
+            // The client's request caused these, so they are never a 500 (D-027, D-070).
+            "501, REQUEST_REJECTED",
+            "505, REQUEST_REJECTED"})
     void mappedStatuses(int status, ApiErrorCode code) {
         assertThat(ContainerErrorReportValve.codeFor(status)).isEqualTo(code);
     }

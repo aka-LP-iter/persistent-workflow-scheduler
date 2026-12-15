@@ -30,6 +30,9 @@ public class GlobalErrorHandler {
 
     static final String ENDPOINT_NOT_FOUND_MESSAGE = "No endpoint for this method and path";
 
+    /** Fixed, like the 404: the method is the client's, and a response never echoes client input (D-068). */
+    static final String METHOD_NOT_ALLOWED_MESSAGE = "The method is not supported for this endpoint";
+
     static final String UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Content type must be application/json";
 
     static final String INTERNAL_ERROR_MESSAGE = "Unexpected server error";
@@ -105,8 +108,7 @@ public class GlobalErrorHandler {
     ResponseEntity<ErrorResponse> handleWrongMethod(HttpRequestMethodNotSupportedException exception) {
         return ResponseEntity.status(statusFor(ApiErrorCode.METHOD_NOT_ALLOWED))
                 .headers(exception.getHeaders())
-                .body(ErrorResponse.of(ApiErrorCode.METHOD_NOT_ALLOWED.name(),
-                        "Method " + exception.getMethod() + " is not supported for this endpoint"));
+                .body(ErrorResponse.of(ApiErrorCode.METHOD_NOT_ALLOWED.name(), METHOD_NOT_ALLOWED_MESSAGE));
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
