@@ -140,19 +140,68 @@ curl -s -X POST localhost:8080/runs/run-1/steps/load-model/completions -H 'Conte
 ```
 
 ## Storage choice
-_To be written (phase 3)._
+**In memory** (D-002), behind two repository interfaces in `domain`: `WorkflowDefinitionRepository` and `RunRepository`. The in-memory implementations in `persistence` are the only storage code, so a database adapter replaces them without touching the domain or the API. State is lost on restart, and only one instance can run at a time.
+
+**How claims and updates stay safe with many workers today.** A run is one aggregate with one lock (D-003), stored with the run (D-057). Every change is load → apply a domain method → save, inside that lock, so a claim or completion is atomic for its run: no step is claimed twice and no update is lost. Runs never share a lock, so workers on different runs never wait for each other. Starting a run is idempotent even under simultaneous duplicate requests, through an atomic put-if-absent on the `(workflowName, requestId)` key. Claiming from any run uses `tryLock` and skips a busy run instead of waiting (D-058). Multi-threaded tests prove each of these.
+
+**With several instances** the per-process lock is no longer enough, so state and coordination move to PostgreSQL behind the same interfaces: the run lock becomes a row lock (`SELECT … FOR UPDATE` on the run), the idempotency key a unique constraint, run ids a sequence, and the ready set a partial index. Details and the schema: [`docs/design.md`](docs/design.md) §8.1.
 
 ## Assumptions
-_To be written (phase 3)._
+Where the exercise is silent or open, we chose as below. Each row is in the "Beyond the exercise" table of [`docs/tradeoffs.md`](docs/tradeoffs.md), and its reasoning in [`docs/decisions.md`](docs/decisions.md).
+
+| Topic | Our choice | Decision |
+|---|---|---|
+| Empty `steps` | Rejected: such a run would count as `succeeded` at once | D-009 |
+| Missing `priority` | Rejected; there is no default | D-029 |
+| Names and step ids | Also limited to ASCII letters, digits, `.`, `-`, `_` and inner spaces | D-037 |
+| Sizes | At most 1,000 steps, 1,000 dependencies per step, 128-character ids, 1 MB bodies | D-039, D-045 |
+| Unknown or repeated fields, wrong JSON types | Wrong types and repeated fields rejected everywhere; unknown fields rejected only when registering | D-030, D-038, D-048 |
+| Registering a name twice | Rejected with `409`; definitions can't be updated | D-005, D-043 |
+| When a run is `failed` | Only when nothing can progress any more: no step `pending` or `in_progress`, and at least one `failed` or `blocked` | D-004 |
+| "Runnable again later" | A failed attempt with attempts left is claimable at once | D-010 |
+| `requestId` scope | The pair `(workflowName, requestId)` is the idempotency key | D-006 |
+| `requestId` matching | Compared exactly as sent: never trimmed, case-sensitive | D-052 |
+| Reading a definition | Added `GET /workflows/{workflowName}` | D-033 |
+| Claiming from any run | Added `POST /claims` next to the required claim within one run; the least recently served ready run goes first | D-058 |
+| Claim order across runs | The exercise's order (priority, then `stepId`) applies within one run. `POST /claims` takes turns between runs, so it can return a lower-priority step from one run before a higher-priority step from another | D-058, issue #16 |
+
+Also assumed:
+- **No authentication** (D-022): anyone can call the API, and `workerId` is trusted as sent.
+- **No timeouts or leases** (D-018): if a worker disappears while holding a step, that step and its run never finish.
+- **Ids in the URL** (D-020), as described under [API](#api).
+- **Not built** ([`docs/spec.md`](docs/spec.md) §7): a UI, durable storage, cancelling runs, workflow versioning, manual retries, long polling. The production section below says how each would be added.
 
 ## Trade-offs
-_To be written (phase 3)._
+The most significant ones; every active decision has its row in [`docs/tradeoffs.md`](docs/tradeoffs.md).
+
+| Choice | Gives up | In production |
+|---|---|---|
+| In-memory storage behind ports (D-002) | Durability, more than one instance; runs are never removed | PostgreSQL adapters behind the same ports; archive finished runs |
+| One lock per run (D-003, D-057) | Works in one process only; operations on one run wait for each other | Row lock on the run |
+| Run fails only when nothing can progress (D-004) | Clients learn of a lost run later than at the first failure | Alert on the first failed step |
+| Immediate retry (D-010) | A struggling dependency is hit again at once | Backoff with jitter, as a next-eligible time per step |
+| No timeouts or leases (D-018) | A vanished worker leaves its step and run unfinished | Leases with heartbeats |
+| Claim from any run by turns (D-058) | Each claim looks at every run, finished ones included; turns ignore run size and priority; workers still poll | A ready-step index and a turn table with `SKIP LOCKED`; long polling |
+| Repeated completion is a `409` (D-019) | After a lost reply, a worker can't tell "already recorded" from "rejected" | Accept an identical repeat with `200` |
+| Strict JSON, no type conversion (D-030, D-048) | Clients that send `"10"` for a number must fix their code | No change needed |
 
 ## Production evolution
-_To be written (phase 3)._
+Short answers to the exercise's follow-up questions. The full design is in [`docs/design.md`](docs/design.md) §8.
+
+**Making claims safe across several instances** (§8.1). Move state into PostgreSQL behind the same repository interfaces; the domain code does not change. A change becomes a transaction that locks the run's row (`SELECT … FOR UPDATE`), applies the same domain method and writes the changed rows. Idempotent start becomes `INSERT … ON CONFLICT DO NOTHING` on a unique `(workflow_name, request_id)`, and the ready set a partial index on runnable steps. A claim from any run picks its run with `FOR UPDATE SKIP LOCKED`, the database form of today's `tryLock`. Sticky routing or a Redis lock in front of memory would still lose state on a crash.
+
+**Persisting state and recovering after a crash** (§8.2). With every change committed in a transaction, state survives a restart. The remaining gap is a worker that dies holding a claim: each claim gets a lease, workers extend it with heartbeats, and an expired lease counts as a failed attempt, so a step that keeps crashing workers ends `failed` instead of looping. The `attemptNumber` check already acts as a fencing token: a slow worker returning after its step was re-claimed is rejected with `ATTEMPT_MISMATCH`.
+
+**Observability, audit history and replay** (§8.3). Today: one structured log line per step transition and in-process counters. Next: a `step_attempt` table written in the same transaction as each transition (the audit history), optionally an append-only event log that rebuilds state by replaying events through the same domain methods, published through a transactional outbox. Metrics worth adding: queue depth, time from runnable to claimed, age of the oldest claim, retry rate.
+
+**Timeouts, stuck steps and manual retries** (§8.4). Timeouts come from the leases above, with an optional per-step timeout. An admin endpoint lists `in_progress` steps older than a threshold. A manual retry moves a `failed` step back to `pending` with extra attempts and un-blocks its dependents, recorded in the audit log. Retry backoff replaces the immediate retry.
+
+Also designed but not built: updating definitions through versions (§8.5), and long polling so idle workers wait instead of polling (§8.6).
 
 ## Known behaviour
-_To be written (phase 3)._
+- `GET /workflows/a;b` answers as for workflow `a`: Spring strips matrix parameters from the path. Names can't contain `;` (D-037), so nothing stored is hidden, but the request is not rejected (issue #18).
+- Health is the only Actuator endpoint exposed. Counters are kept in-process, and `/actuator/metrics` is deliberately not exposed (D-071).
+- Counts and timings in this README are snapshots, measured when it was written.
 
 ## Tests and quality
 - **805 tests**, all green. Each test-plan row has at least one test named after its ID, for example `@DisplayName("T-21 …")`, so [`docs/test-plan.md`](docs/test-plan.md) maps every rule to the test that proves it.

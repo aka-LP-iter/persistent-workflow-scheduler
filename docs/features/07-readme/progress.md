@@ -15,13 +15,13 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - [x] README sections 3, 4 written (responses copied from the service)
 - [x] Every curl example matches its shown response (scratchpad checker runs each README curl as written on a fresh service: 13 of 13 match status and body)
 - [x] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Committed: `226fff1`
 
 ## Phase 3: Storage, assumptions, trade-offs, production evolution
-- [ ] Verification first: source checklist (13 "Beyond the exercise" rows, 4 follow-up questions, Notes item, NFR-10, NFR-20)
-- [ ] README sections 5, 6, 7, 8, 9 written
-- [ ] Every cited decision id is Active
-- [ ] `./mvnw test` green
+- [x] Verification first: source checklist (13 "Beyond the exercise" rows, 4 follow-up questions, Notes item, NFR-10, NFR-20): 13 of 13 rows, 4 of 4 answers, Notes in "Storage choice", NFR-10 and NFR-20 stated
+- [x] README sections 5, 6, 7, 8, 9 written (plus one "Not built" line from spec §7)
+- [x] Every cited decision id is Active (24 of 24, checked by script against `decisions.md`); `/actuator/metrics` only named as not exposed
+- [x] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
 ## Phase 4: Final pass from a fresh clone
@@ -32,7 +32,7 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Phases 1 and 2 done. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
+- Phases 1 to 3 done; no placeholders left. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
 
 ## Deviations from plan
 - None.
