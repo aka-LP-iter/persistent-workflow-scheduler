@@ -20,6 +20,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | `requestId` scope | "Idempotent by requestId", then "same workflowName and requestId" | The pair is the key | D-006 |
 | `requestId` matching | Not defined | Compared exactly as sent: never trimmed, upper and lower case differ | D-052 |
 | Reading a definition | Not asked for | `GET /workflows/{workflowName}` | D-033 |
+| Claiming from any run | Claim takes a `runId` | `POST /claims` added next to the required claim within one run; ready runs take turns | D-055 |
 
 ## Architecture and storage
 | Decision | Trade-off | In production |
@@ -63,6 +64,8 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-050 `Location` on a new run | One more part of the response to keep stable | Include any version prefix in the header |
 | D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
 | D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
+| D-054 Readiness tracked as it changes | Counters and the ready set must stay in step with statuses; a missed update leaves a step stuck or runs it early. A success costs O(d log n) instead of O(1). Guarded by I-10, I-11 and a test that compares with a full scan | `unmet_dependencies` column updated in the same transaction, and a partial index on ready steps (design §8.1) |
+| D-055 Claim from any run, runs take turns | One index shared by all runs, with a short lock. Turns ignore run size and priority. One run lock per step claimed. Workers still poll when nothing is ready | Least recently served run with `FOR UPDATE SKIP LOCKED` (design §8.1); long polling (§8.6); weighted turns if some runs matter more |
 | D-011 `attemptCount` counts claims | A crashed worker uses up an attempt | Matches lease expiry counting as a failed attempt |
 | D-012 Only the last worker is kept | No history of earlier attempts | `step_attempt` table (design §8.3) |
 | D-016 Blocking applied at once | The failing completion does the whole cascade inside the lock | Same transaction, with one batch update |

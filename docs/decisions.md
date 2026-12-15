@@ -411,3 +411,21 @@ Format:
 - Trade-off: One more doc to read first, and the assessment wording cannot be refined in place. Rules it fixes (claim order, per-run claim input) cannot be changed for throughput.
 - In production: The assessment's role is taken by product requirements or an API contract owned outside the team.
 - Affects: assessment.md, spec.md (header), AGENTS.md (read order, source-of-truth docs), tradeoffs.md, research-slice and review-slice commands (both copies)
+
+## D-054: Readiness is tracked as it changes
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: The planned claim scanned the whole run for runnable steps on every claim, O(V log V + E). A claim from any run (D-055) also has to ask every run "do you have runnable steps?" after every change, which would be a second scan each time.
+- Decision: Each step keeps `unmetDependencies`: how many of its distinct dependencies have not `succeeded`. Each run keeps a ready set: its runnable steps, sorted by `ClaimOrder` (priority desc, stepId asc), which replaces `ClaimSelector` as the one home of the order rule. Run creation fills both. T1 removes the step from the set. T2 lowers each dependent's count by one and adds any dependent that reaches 0. T3 puts the step back. T5 leaves the set alone, because a blocked step always has a dependency that never succeeded, so it was never in the set (asserted, not handled). A claim takes the first `maxCount` steps of the set. `Run.hasRunnableSteps()` is "the set is not empty". The runnable rule (R-1) and claim order (R-3) do not change. The full scan stays in the tests as an oracle that the set must always match.
+- Trade-off: Counters and the set must stay in step with step statuses. A missed or repeated update would leave a step stuck or run it too early. Invariants I-10 and I-11 and the oracle test guard this. Success now costs O(d log n) for d dependents, instead of O(1).
+- In production: An `unmet_dependencies` column, updated in the same transaction as the status, and a partial index on ready steps (design §8.1).
+- Affects: spec.md §1, state-machine.md §2 and §4 and §5, design.md §1 and §2 and §5 and §8.1, test-plan.md (T-52, T-53, T-74, T-75, T-90, T-104), slices.md (03, 04, 05), tradeoffs.md
+
+## D-055: Workers can claim from any run, and ready runs take turns
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: The assessment's claim takes a `runId`, so a worker only claims from runs it knows. A worker can sit idle while another run has runnable steps, and a run no worker knows about is never picked.
+- Decision: Add `POST /claims` with `{workerId, maxCount}`, next to the per-run claim, which does not change. `ReadyRuns` (a port in `domain`, `InMemoryReadyRuns` in `persistence`) is a queue of the runs that have runnable steps, without duplicates. A claim from any run takes the run at the head, claims one step from it with the per-run claim, and puts it back at the tail if it still has runnable steps. It repeats until it has `maxCount` steps or the queue is empty. Runs take turns one step at a time. Priority orders steps only within a run, because priorities in different workflows are set by different clients. Each run's place in the queue is set under its lock at the end of every change. Built in a new slice, `05b-claim-any-run`, after blocking, so the queue is kept up to date once against the finished state machine. It is numbered 05b so that the open issues and handoffs that name slice 06 stay correct.
+- Trade-off: One index shared by all runs, with a short lock, so operations on different runs are no longer fully independent (NFR-2 reworded). Turns ignore run size and priority. One run lock is taken per step claimed. Workers still poll when nothing is ready.
+- In production: A query that picks the least recently served ready run with `FOR UPDATE SKIP LOCKED` (design §8.1), and long polling instead of empty polls (design §8.6).
+- Affects: spec.md §1 and §2.8 and R-8 and NFR-2 and NFR-9 and NFR-22 and NFR-23 and §7, state-machine.md §4 and §5, design.md §1 and §2 and §4 and §5 and §8, test-plan.md (T-91 to T-98, T-103, T-104, T-107), slices.md (03, 05b, 06), tradeoffs.md

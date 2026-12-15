@@ -16,6 +16,9 @@ Use these terms in code and docs.
 | **Claim** | A worker taking a runnable step. Marks it `in_progress` and starts a new attempt. |
 | **Attempt** | One try at running a step. Numbered from 1. `maxAttempts` includes the first attempt. |
 | **Runnable** | A step that is `pending` and whose dependencies have all `succeeded`. |
+| **Unmet dependencies** | For one step in one run, how many of its distinct dependencies have not `succeeded` yet (D-054). |
+| **Ready set** | A run's runnable steps, kept in claim order (D-054). |
+| **Ready run** | A run with at least one runnable step (D-055). |
 | **Blocked** | A step that can never run because a dependency `failed` or is `blocked`. |
 | **Completion** | A worker reporting the result (`success` or `fail`) of the attempt it claimed. |
 
@@ -120,6 +123,19 @@ Response `200 OK`:
 - `200 OK`: the stored definition, same body as the `201` in section 2.1.
 - `404 WORKFLOW_NOT_FOUND`.
 
+### 2.8 Claim from any run: `POST /claims` (D-055)
+Request: `{ "workerId": "worker-a", "maxCount": 2 }`
+
+Behaviour:
+- Returns up to `maxCount` runnable steps from any runs. Ready runs take turns, one step per turn (R-8). Steps from one run come in claim order (R-3).
+- Each claimed step changes exactly as in section 2.3.
+- Returns `[]` only when no run has a runnable step at that moment.
+- A `runId` in the body is ignored, like any unknown field (D-038). To claim from one run, use section 2.3.
+
+Responses:
+- `200 OK`: `[ { "runId": "run-1", "stepId": "load-model", "attemptNumber": 1 } ]`
+- `400 WORKER_ID_REQUIRED`, `400 ID_TOO_LONG`, `400 INVALID_MAX_COUNT`, as in section 2.3. Never `404`.
+
 ## 3. Scheduling rules
 - R-1: A step is runnable only when it is `pending` and all its dependencies have `succeeded`.
 - R-2: If a dependency becomes `failed` or `blocked`, the dependent step becomes `blocked`. This propagates transitively.
@@ -131,6 +147,7 @@ Response `200 OK`:
   - `succeeded` when every step is `succeeded`;
   - `failed` when no step is `pending` or `in_progress` and at least one is `failed` or `blocked`;
   - otherwise `running`.
+- R-8: Claim from any run: ready runs take turns, one step per turn. A run that still has runnable steps goes to the back of the line. Priority orders steps within a run only (D-055).
 
 ## 4. Validation
 ### 4.1 Workflow definition (all errors collected into `details`)
@@ -185,7 +202,7 @@ How problems are reported (D-031, D-046):
 ## 5. Non-functional requirements
 **Consistency and concurrency**
 - NFR-1: Claim and complete are atomic per run. No step is ever claimed by two workers at once; no update is lost.
-- NFR-2: Operations on different runs never block each other. Registering and starting runs are thread-safe.
+- NFR-2: Operations on different runs never wait for each other's run lock. They share only the ready-runs index, whose lock is held for constant-time updates (D-055). Registering and starting runs are thread-safe.
 - NFR-3: Starting a run is idempotent even under simultaneous duplicate requests: exactly one run per `(workflowName, requestId)`.
 - NFR-4: NFR-1 to NFR-3 are proven by multi-threaded tests.
 
@@ -196,7 +213,11 @@ How problems are reported (D-031, D-046):
 
 **Performance** (sanity targets on one local instance)
 - NFR-8: Definition validation, including cycle detection, is O(steps + dependencies).
-- NFR-9: Claim, complete and summary respond in under 50 ms at p99 for a workflow at the step limit.
+- NFR-9: Claim, complete and summary respond in under 50 ms at p99 for a workflow at the step limit. So does a claim from any run with 1,000 ready runs.
+
+**Work distribution** (D-055)
+- NFR-22: When some run has a runnable step and no other claim is running at the same time, a claim from any run returns at least one step. No worker waits while work exists.
+- NFR-23: No ready run starves: a ready run is served before any other run gets a second turn.
 
 **Durability**
 - NFR-10: None. State is in memory and lost on restart (D-002). README states this and the PostgreSQL path.
@@ -250,4 +271,4 @@ Continuation (ours, to cover the rest of the lifecycle):
 Failure variant: at step 8, complete with `fail` instead → validate-schema `failed` (2 of 2 used), persist-metadata and publish-event `blocked`, and the run is `failed` because nothing is `pending` or `in_progress`.
 
 ## 7. Out of scope
-Authentication, UI, durable storage, step timeouts and leases (D-018), workflow versioning, cancelling runs, manual retries. `design.md` covers how each would be added.
+Authentication, UI, durable storage, step timeouts and leases (D-018), workflow versioning, cancelling runs, manual retries, long polling and priority across runs (D-055). `design.md` covers how each would be added.

@@ -65,6 +65,8 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-49 | C | 50 threads claim on one run with many runnable steps | no step returned twice; total claimed = runnable count (NFR-1) |
 | T-50 | U | stepIds `a10`, `a2`, `B` at equal priority | lexicographic `String.compareTo` order: `B`, `a10`, `a2` |
 | T-51 | A | The exercise's example claim body, with `runId` in it (D-038) | 200, same result as without it |
+| T-52 | U | New run; a step that lists the same dependency twice | ready set holds exactly the steps with no dependencies; the repeated dependency counts once, `unmetDependencies` 1 (D-014, D-054) |
+| T-53 | U | Claims until nothing is runnable | each claim takes its steps out of the ready set; I-10 and I-11 hold after every claim; `hasRunnableSteps()` is false at the end |
 
 ## Slice 4: Complete step attempt and retries (spec §2.4, R-4)
 | ID | Level | Case | Expected |
@@ -83,6 +85,8 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-71 | A | Response body | `{runId, stepId, stepStatus, attemptCount, runStatus}` (D-023) |
 | T-72 | C | Threads claiming and completing on the same run at once | invariants I-1 to I-7 hold; no lost updates |
 | T-73 | A | The exercise's example completion body, with `runId` and `stepId` in it; `workerId` of 129 characters | 200, same result as without them (D-038); 400 `ID_TOO_LONG` (D-045) |
+| T-74 | U | Step d depends on b and c; b succeeds, then c succeeds | after b, d is not runnable (`unmetDependencies` 1); after c, d is runnable (D-054) |
+| T-75 | U | `fail` with attempts left on a priority-9 step while a priority-5 step is runnable | the step is back in the ready set and is claimed before the priority-5 step |
 
 ## Slice 5: Blocking and run status (R-2, R-7, state-machine §3)
 | ID | Level | Case | Expected |
@@ -97,6 +101,19 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-87 | A | Claim on a `succeeded` run; on a `failed` run | 200 `[]` (D-007) |
 | T-88 | U | Blocked steps | `attemptCount` 0, never claimable, never change |
 | T-89 | A | Idempotent start repeated after the run finished | 200, existing run with its final status |
+| T-90 | U | A step fails for good with `pending` dependents; a run whose steps are all terminal | no blocked step is ever in the ready set; the finished run's ready set is empty (D-054) |
+
+## Slice 5b: Claim from any run (spec §2.8, R-8, NFR-22, NFR-23, D-055)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-91 | U+A | Two ready runs with 3 runnable steps each; one claim from any run with `maxCount` 4 | steps alternate run-1, run-2, run-1, run-2; each run's steps in claim order; each item carries its `runId` |
+| T-92 | U | Run A with 100 runnable steps, run B with 1; claims from any run with `maxCount` 1 | B's step is taken by the second claim (NFR-23) |
+| T-93 | U | A run starts with a runnable step; a success makes a step runnable; a failed attempt is retried; a claim (within one run or from any run) takes the last runnable step; the run finishes | the run joins `ReadyRuns` in the first three cases and leaves in the last two; I-12 holds after every operation |
+| T-94 | U | A run taken off the head of the queue is drained by a claim within that run before it is locked | it gives nothing, stays out of the queue, and the claim moves on to the next run |
+| T-95 | A | No run has a runnable step; no runs at all | 200 `[]` |
+| T-96 | A | Blank `workerId`; 129 characters; `maxCount` missing, 0, -1; a body with a `runId` | same codes as T-46 and T-47; the `runId` is ignored (D-038) |
+| T-97 | U | Randomized, one thread: several runs, random claims from any run and completions | whenever some run has a runnable step, a claim from any run returns at least one step (NFR-22); I-12 holds after every operation |
+| T-98 | C | Threads mixing claims from any run, claims within one run and completions across several runs | no step claimed twice; I-12 holds at the end; workers that loop until nothing is left finish every run |
 
 ## Slice 6: Acceptance and hardening
 | ID | Level | Case | Expected |
@@ -104,11 +121,11 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-100 | E | Spec §6 steps 1–7 exactly as written, with the exercise's request bodies unchanged (D-038) | exact outputs |
 | T-101 | E | Spec §6 continuation 8–11 | run `succeeded` |
 | T-102 | E | Spec §6 failure variant | validate-schema `failed`, persist-metadata and publish-event `blocked`, run `failed` |
-| T-103 | C | Stress: several runs, many worker threads claiming and completing at random | every attempt completed at most once; invariants hold at the end; all runs reach a terminal status |
-| T-104 | U | Randomized: random valid DAGs and random results, check invariants I-1 to I-9 after every operation | all hold |
+| T-103 | C | Stress: several runs, many worker threads claiming (within one run and from any run) and completing at random | every attempt completed at most once; invariants hold at the end; all runs reach a terminal status |
+| T-104 | U | Randomized: random valid DAGs and random results, check invariants I-1 to I-12 after every operation, and compare the ready set with the full scan (steps that are `pending` with all dependencies `succeeded`) | all hold; the ready set always equals the scan (D-054) |
 | T-105 | A | Body over 1 MB | 400 |
 | T-106 | U | Captured logs for one claim and one completion; a `workerId` with a line break | one `step_transition` line each with all fields (NFR-14); still one line (D-045) |
-| T-107 | U | 1,000-step workflow: claim, complete, summary timings | p99 under 50 ms (NFR-9), lenient threshold to avoid flakiness |
+| T-107 | U | 1,000-step workflow: claim, complete, summary timings; a claim from any run with 1,000 ready runs | p99 under 50 ms (NFR-9), lenient threshold to avoid flakiness |
 | T-108 | A | (optional) Metrics after a claim and a completion | counters increased (NFR-16) |
 
 ## Slice 7: README
