@@ -1,0 +1,42 @@
+# Progress: 03-claim (claim runnable steps within one run)
+
+Updated by the implement session after every step, so a new session can resume.
+
+## Phase 1: Decision entries D-059 and D-060
+- [ ] D-059 and D-060 added to `decisions.md`
+- [ ] Affected docs updated: spec §2.3, test-plan T-47 and T-48, slices.md 03, design §2 and §8.1, tradeoffs.md
+- [ ] `./mvnw test` green (243, unchanged)
+- [ ] Committed: `<hash>`
+
+## Phase 2: The lock lives with the run, and the ownership rule
+- [ ] Tests written: T-48 (U, `InMemoryRunRepositoryTest`), T-54 (`ArchitectureTest`)
+- [ ] Code written: `findLock`, `save`, `RunEntry`, `RunLocks` removed, two tests moved to `findLock`
+- [ ] `./mvnw test` green
+- [ ] T-35 run 3 times
+- [ ] Committed: `<hash>`
+
+## Phase 3: Readiness and `Run.claim` in the domain
+- [ ] Tests written: T-40, T-41, T-42, T-43, T-44, T-45, T-50, T-52, T-53, version (D-060), no change on rejected input, `checkWorkerId`, `StepState.claim` guard; `ReadinessOracle`
+- [ ] Code written: `ClaimOrder`, `ClaimedStep`, `StepState`, `Run`, `IdRules.checkWorkerId`, `ErrorCode` + `GlobalErrorHandler` rows
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 4: `RunService.claim`, save, log line, concurrency
+- [ ] Tests written: T-48 (U, service), D-059 order, D-051 save once, T-49, `TransitionLogTest`
+- [ ] Code written: `changeRun`, `RunService.claim`, `TransitionLog`
+- [ ] `./mvnw test` green
+- [ ] `ConcurrentClaimTest` green 3 times
+- [ ] Committed: `<hash>`
+
+## Phase 5: `POST /runs/{runId}/claims`
+- [ ] Tests written: T-46, T-47, T-48 (A), T-51, success and `[]` responses
+- [ ] Code written: `ClaimRequest`, `ClaimedStepResponse`, `RunController.claim`
+- [ ] `./mvnw test` green
+- [ ] Manual `curl` check
+- [ ] Committed: `<hash>`
+
+## Notes for a resuming session
+- Plan approved: not yet.
+
+## Deviations from plan
+- None.
