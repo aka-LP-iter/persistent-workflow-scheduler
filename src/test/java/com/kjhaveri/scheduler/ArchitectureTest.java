@@ -1,5 +1,6 @@
 package com.kjhaveri.scheduler;
 
+import com.kjhaveri.scheduler.application.DispatchService;
 import com.kjhaveri.scheduler.application.RunService;
 import com.kjhaveri.scheduler.application.WorkflowService;
 import com.kjhaveri.scheduler.domain.DefinitionValidator;
@@ -68,10 +69,10 @@ class ArchitectureTest {
             .should().dependOnClassesThat().belongToAnyOf(RunRepository.class)
             .as("T-54 only RunService uses RunRepository");
 
-    // Matched by name: DispatchService arrives in slice 05b. Calls go Dispatch -> Run -> Workflow, never back.
+    // Calls go Dispatch -> Run -> Workflow, never back.
     @ArchTest
     static final ArchRule T54_run_and_workflow_never_call_dispatch = noClasses()
-            .that().haveSimpleName("RunService").or().haveSimpleName("WorkflowService")
-            .should().dependOnClassesThat().haveSimpleName("DispatchService")
+            .that().belongToAnyOf(RunService.class, WorkflowService.class)
+            .should().dependOnClassesThat().belongToAnyOf(DispatchService.class)
             .as("T-54 RunService and WorkflowService never depend on DispatchService");
 }

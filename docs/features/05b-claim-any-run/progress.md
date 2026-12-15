@@ -6,12 +6,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: `InMemoryRunRepositoryTest` (`runIds()`), `RunServiceTryClaimTest` (T-94 Run part, T-95 supporting, `tryClaim` save and log)
 - [x] Code written: `RunRepository.runIds()`, `InMemoryRunRepository`, `RecordingRunRepository`, `RunService` lock mode, `runsWithRunnableSteps()`, `tryClaim`
 - [x] `./mvnw test` green (490 tests)
-- [ ] Committed: `<hash>`
+- [x] Committed: `61e2203`
 
 ## Phase 2: `DispatchService`, turn order and passes
-- [ ] Tests written: `DispatchServiceTest` T-91 (U), T-92, T-93, T-95 (U), T-96 (U), T-97; `ArchitectureTest` T-54 update
-- [ ] Code written: `DispatchService`, `DispatchedStep`
-- [ ] `./mvnw test` green
+- [x] Tests written: `DispatchServiceTest` T-91 (U), T-92, T-93, T-95 (U), T-96 (U), T-97; `ArchitectureTest` T-54 update
+- [x] Code written: `DispatchService`, `DispatchedStep`
+- [x] `./mvnw test` green (502 tests; T-97 checked to fail when `lastServed` is not recorded)
 - [ ] Committed: `<hash>`
 
 ## Phase 3: Concurrency
