@@ -14,6 +14,10 @@ final class TestWorkflows {
         return new StepDefinitionDraft(stepId, priority, MAX_ATTEMPTS, List.of(dependencies));
     }
 
+    static StepDefinitionDraft stepWithAttempts(String stepId, int priority, int maxAttempts, String... dependencies) {
+        return new StepDefinitionDraft(stepId, priority, maxAttempts, List.of(dependencies));
+    }
+
     static WorkflowDefinition workflow(StepDefinitionDraft... steps) {
         return new DefinitionValidator().validate(new WorkflowDefinitionDraft("wf", List.of(steps)));
     }

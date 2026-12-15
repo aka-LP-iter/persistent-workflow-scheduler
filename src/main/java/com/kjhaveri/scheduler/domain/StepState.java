@@ -1,16 +1,26 @@
 package com.kjhaveri.scheduler.domain;
 
-/** The live state of one step in one run. Never leaves its {@link Run}. */
+/**
+ * The live state of one step in one run. Never leaves its {@link Run}.
+ * Each transition method guards its own status; {@link Run} never asks for a wrong one (design §2).
+ */
 final class StepState {
 
+    private final StepDefinition definition;
     private StepStatus status = StepStatus.PENDING;
     private int attemptCount;
     private String lastWorkerId;
     /** How many of the step's distinct dependencies have not succeeded (D-054, I-11). */
     private int unmetDependencies;
 
-    StepState(int unmetDependencies) {
-        this.unmetDependencies = unmetDependencies;
+    StepState(StepDefinition definition) {
+        this.definition = definition;
+        // The definition's dependencies are already distinct (D-014).
+        this.unmetDependencies = definition.dependencies().size();
+    }
+
+    StepDefinition definition() {
+        return definition;
     }
 
     StepStatus status() {
@@ -30,6 +40,11 @@ final class StepState {
         return unmetDependencies;
     }
 
+    /** Whether a failed attempt can be retried: {@code attemptCount < maxAttempts} (R-4). */
+    boolean hasAttemptsLeft() {
+        return attemptCount < definition.maxAttempts();
+    }
+
     /**
      * T1: pending → in_progress. Counts the attempt and keeps the worker (D-011, D-012).
      *
@@ -37,12 +52,54 @@ final class StepState {
      * @throws IllegalStateException if the step is not pending; the run never asks for that
      */
     int claim(String workerId) {
-        if (status != StepStatus.PENDING) {
-            throw new IllegalStateException("Only a pending step can be claimed, this one is " + status);
-        }
+        requireStatus(StepStatus.PENDING, "claimed");
         status = StepStatus.IN_PROGRESS;
         attemptCount += 1;
         lastWorkerId = workerId;
         return attemptCount;
+    }
+
+    /** T2: in_progress → succeeded. */
+    void succeed() {
+        requireStatus(StepStatus.IN_PROGRESS, "succeed");
+        status = StepStatus.SUCCEEDED;
+    }
+
+    /** T3: in_progress → pending, when attempts are left (keeps I-3). {@code attemptCount} and worker stay. */
+    void retry() {
+        requireStatus(StepStatus.IN_PROGRESS, "retried");
+        if (!hasAttemptsLeft()) {
+            throw new IllegalStateException("A step with no attempts left cannot be retried");
+        }
+        status = StepStatus.PENDING;
+    }
+
+    /** T4: in_progress → failed, on the last attempt. */
+    void fail() {
+        requireStatus(StepStatus.IN_PROGRESS, "fail");
+        if (hasAttemptsLeft()) {
+            throw new IllegalStateException("A step with attempts left must be retried, not failed");
+        }
+        status = StepStatus.FAILED;
+    }
+
+    /**
+     * One of this step's dependencies succeeded (D-054). A dependent of an in_progress step is always pending (I-4).
+     *
+     * @return the new number of unmet dependencies
+     */
+    int dependencySucceeded() {
+        requireStatus(StepStatus.PENDING, "have a dependency succeed");
+        if (unmetDependencies == 0) {
+            throw new IllegalStateException("A step with no unmet dependencies cannot have one succeed");
+        }
+        unmetDependencies -= 1;
+        return unmetDependencies;
+    }
+
+    private void requireStatus(StepStatus required, String action) {
+        if (status != required) {
+            throw new IllegalStateException("Only a " + required + " step can " + action + ", this one is " + status);
+        }
     }
 }

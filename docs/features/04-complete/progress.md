@@ -6,12 +6,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Human picked option A for D-061 (2026-12-15)
 - [x] D-061 added to decisions.md; design §4 and §7, spec NFR-14, tradeoffs.md, slices.md updated
 - [x] `./mvnw test` green (340)
-- [ ] Committed: `<hash>`
+- [x] Committed: `79b7d07`
 
 ## Phase 2: Completion in the domain
-- [ ] Tests written: T-60, T-61, T-62, T-63, T-64 (U), T-65 (U), T-66 (U), T-74, T-75; supporting: STEP_NOT_FOUND, D-060 version, all-or-nothing, `CompletionResultTest`, `StepStateTest` guards
-- [ ] Code written
-- [ ] `./mvnw test` green
+- [x] Tests written: T-60, T-61, T-62, T-63, T-64 (U), T-65 (U), T-66 (U), T-74, T-75; supporting: STEP_NOT_FOUND, D-060 version, all-or-nothing, `CompletionResultTest`, `StepStateTest` guards
+- [x] Code written
+- [x] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
 ## Phase 3: `RunService.complete`, log lines, concurrency

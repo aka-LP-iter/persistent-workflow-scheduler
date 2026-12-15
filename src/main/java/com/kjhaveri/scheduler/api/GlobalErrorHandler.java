@@ -39,6 +39,12 @@ public class GlobalErrorHandler {
             entry(ErrorCode.RUN_NOT_FOUND, HttpStatus.NOT_FOUND),
             entry(ErrorCode.WORKER_ID_REQUIRED, HttpStatus.BAD_REQUEST),
             entry(ErrorCode.INVALID_MAX_COUNT, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.INVALID_ATTEMPT_NUMBER, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.INVALID_RESULT, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.STEP_NOT_FOUND, HttpStatus.NOT_FOUND),
+            entry(ErrorCode.STEP_NOT_IN_PROGRESS, HttpStatus.CONFLICT),
+            entry(ErrorCode.WORKER_MISMATCH, HttpStatus.CONFLICT),
+            entry(ErrorCode.ATTEMPT_MISMATCH, HttpStatus.CONFLICT),
 
             entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),

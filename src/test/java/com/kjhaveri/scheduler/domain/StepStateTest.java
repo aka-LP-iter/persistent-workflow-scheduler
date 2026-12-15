@@ -3,6 +3,8 @@ package com.kjhaveri.scheduler.domain;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,7 +13,7 @@ class StepStateTest {
     @Test
     @DisplayName("T1 moves a pending step to in_progress, counts the attempt and keeps the worker")
     void claimPendingStep() {
-        StepState state = new StepState(0);
+        StepState state = stateOf(3);
 
         int attemptNumber = state.claim("w1");
 
@@ -24,7 +26,7 @@ class StepStateTest {
     @Test
     @DisplayName("claiming a step that is not pending is a programming error and changes nothing")
     void claimInProgressStepThrows() {
-        StepState state = new StepState(0);
+        StepState state = stateOf(3);
         state.claim("w1");
 
         assertThatThrownBy(() -> state.claim("w2")).isInstanceOf(IllegalStateException.class);
@@ -33,8 +35,129 @@ class StepStateTest {
     }
 
     @Test
-    @DisplayName("a new step state keeps its unmetDependencies")
+    @DisplayName("a new step state starts with one unmet dependency per distinct dependency, and keeps its definition")
     void unmetDependencies() {
-        assertThat(new StepState(2).unmetDependencies()).isEqualTo(2);
+        StepDefinition definition = new StepDefinition("c", 1, 3, Set.of("a", "b"));
+        StepState state = new StepState(definition);
+
+        assertThat(state.unmetDependencies()).isEqualTo(2);
+        assertThat(state.definition()).isSameAs(definition);
+    }
+
+    @Test
+    @DisplayName("T2 moves an in_progress step to succeeded, keeping attemptCount and worker")
+    void succeed() {
+        StepState state = stateOf(3);
+        state.claim("w1");
+
+        state.succeed();
+
+        assertThat(state.status()).isEqualTo(StepStatus.SUCCEEDED);
+        assertThat(state.attemptCount()).isEqualTo(1);
+        assertThat(state.lastWorkerId()).isEqualTo("w1");
+    }
+
+    @Test
+    @DisplayName("T3 moves an in_progress step with attempts left back to pending, keeping attemptCount and worker")
+    void retry() {
+        StepState state = stateOf(2);
+        state.claim("w1");
+        assertThat(state.hasAttemptsLeft()).isTrue();
+
+        state.retry();
+
+        assertThat(state.status()).isEqualTo(StepStatus.PENDING);
+        assertThat(state.attemptCount()).isEqualTo(1);
+        assertThat(state.lastWorkerId()).isEqualTo("w1");
+    }
+
+    @Test
+    @DisplayName("T4 moves an in_progress step on its last attempt to failed")
+    void fail() {
+        StepState state = stateOf(1);
+        state.claim("w1");
+        assertThat(state.hasAttemptsLeft()).isFalse();
+
+        state.fail();
+
+        assertThat(state.status()).isEqualTo(StepStatus.FAILED);
+        assertThat(state.attemptCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("succeed, retry and fail on a pending step throw and change nothing")
+    void completionOnPendingStepThrows() {
+        StepState state = stateOf(3);
+
+        assertThatThrownBy(state::succeed).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(state::retry).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(state::fail).isInstanceOf(IllegalStateException.class);
+        assertThat(state.status()).isEqualTo(StepStatus.PENDING);
+        assertThat(state.attemptCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("succeed on a succeeded step throws")
+    void succeedTwiceThrows() {
+        StepState state = stateOf(3);
+        state.claim("w1");
+        state.succeed();
+
+        assertThatThrownBy(state::succeed).isInstanceOf(IllegalStateException.class);
+        assertThat(state.status()).isEqualTo(StepStatus.SUCCEEDED);
+    }
+
+    @Test
+    @DisplayName("retry with no attempts left throws and changes nothing (I-3)")
+    void retryWithoutAttemptsLeftThrows() {
+        StepState state = stateOf(1);
+        state.claim("w1");
+
+        assertThatThrownBy(state::retry).isInstanceOf(IllegalStateException.class);
+        assertThat(state.status()).isEqualTo(StepStatus.IN_PROGRESS);
+    }
+
+    @Test
+    @DisplayName("fail with attempts left throws and changes nothing")
+    void failWithAttemptsLeftThrows() {
+        StepState state = stateOf(2);
+        state.claim("w1");
+
+        assertThatThrownBy(state::fail).isInstanceOf(IllegalStateException.class);
+        assertThat(state.status()).isEqualTo(StepStatus.IN_PROGRESS);
+    }
+
+    @Test
+    @DisplayName("dependencySucceeded lowers unmetDependencies and returns the new count")
+    void dependencySucceeded() {
+        StepState state = new StepState(new StepDefinition("c", 1, 3, Set.of("a", "b")));
+
+        assertThat(state.dependencySucceeded()).isEqualTo(1);
+        assertThat(state.dependencySucceeded()).isZero();
+        assertThat(state.unmetDependencies()).isZero();
+    }
+
+    @Test
+    @DisplayName("dependencySucceeded at 0 throws and changes nothing")
+    void dependencySucceededAtZeroThrows() {
+        StepState state = stateOf(3);
+
+        assertThatThrownBy(state::dependencySucceeded).isInstanceOf(IllegalStateException.class);
+        assertThat(state.unmetDependencies()).isZero();
+    }
+
+    @Test
+    @DisplayName("dependencySucceeded on a step that is not pending throws and changes nothing")
+    void dependencySucceededNotPendingThrows() {
+        // StepState does not check readiness itself (Run does), so it can be claimed with unmet dependencies here.
+        StepState state = new StepState(new StepDefinition("c", 1, 3, Set.of("a", "b")));
+        state.claim("w1");
+
+        assertThatThrownBy(state::dependencySucceeded).isInstanceOf(IllegalStateException.class);
+        assertThat(state.unmetDependencies()).isEqualTo(2);
+    }
+
+    private static StepState stateOf(int maxAttempts) {
+        return new StepState(new StepDefinition("a", 1, maxAttempts, Set.of()));
     }
 }
