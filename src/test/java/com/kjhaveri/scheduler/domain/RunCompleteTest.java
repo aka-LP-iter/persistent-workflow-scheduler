@@ -27,7 +27,7 @@ class RunCompleteTest {
 
         CompletionOutcome outcome = run.complete("a", "w1", 1, SUCCESS);
 
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.SUCCEEDED, 1, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.SUCCEEDED, 1, RunStatus.RUNNING, List.of()));
         assertThat(stepOf(run, "a")).isEqualTo(new RunSummary.Step("a", StepStatus.SUCCEEDED, 1, "w1"));
         assertThat(run.readyStepIds()).containsExactly("c", "b");
         ReadinessOracle.assertInvariants(run, definition);
@@ -45,7 +45,7 @@ class RunCompleteTest {
 
         CompletionOutcome outcome = run.complete("a", "w1", 1, FAIL);
 
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.PENDING, 1, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.PENDING, 1, RunStatus.RUNNING, List.of()));
         assertThat(stepOf(run, "a")).isEqualTo(new RunSummary.Step("a", StepStatus.PENDING, 1, "w1"));
         assertThat(run.readyStepIds()).containsExactly("a");
         ReadinessOracle.assertInvariants(run, definition);
@@ -56,7 +56,7 @@ class RunCompleteTest {
     }
 
     @Test
-    @DisplayName("T-62 maxAttempts 3, claimed and failed three times, ends failed and not ready; its dependent stays pending")
+    @DisplayName("T-62 maxAttempts 3, claimed and failed three times, ends failed and not ready; its dependent is blocked")
     void failOnLastAttemptFails() {
         WorkflowDefinition definition = workflow(step("a", 1), step("b", 1, "a"));
         Run run = newRun(definition);
@@ -68,16 +68,15 @@ class RunCompleteTest {
             ReadinessOracle.assertInvariants(run, definition);
         }
 
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 3, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 3, RunStatus.FAILED, List.of("b")));
         assertThat(run.readyStepIds()).isEmpty();
-        // Blocking (T5) comes in slice 05: until then the dependent waits as pending.
-        assertThat(stepOf(run, "b")).isEqualTo(new RunSummary.Step("b", StepStatus.PENDING, 0, null));
+        assertThat(stepOf(run, "b")).isEqualTo(new RunSummary.Step("b", StepStatus.BLOCKED, 0, null));
         assertThat(run.unmetDependencies("b")).isEqualTo(1);
         assertThat(run.claim("w1", 5)).isEmpty();
     }
 
     @Test
-    @DisplayName("T-63 maxAttempts 1 and fail moves the step to failed at once")
+    @DisplayName("T-63 maxAttempts 1 and fail moves the step to failed at once; the single-step run is failed")
     void failWithOneAttemptFailsAtOnce() {
         WorkflowDefinition definition = workflow(stepWithAttempts("a", 1, 1));
         Run run = newRun(definition);
@@ -85,7 +84,7 @@ class RunCompleteTest {
 
         CompletionOutcome outcome = run.complete("a", "w1", 1, FAIL);
 
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 1, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 1, RunStatus.FAILED, List.of()));
         assertThat(run.readyStepIds()).isEmpty();
         ReadinessOracle.assertInvariants(run, definition);
     }

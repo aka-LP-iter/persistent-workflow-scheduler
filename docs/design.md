@@ -114,7 +114,7 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 - Controllers never build error responses themselves.
 
 ## 7. Observability
-- NFR-14: one structured log line per step transition from the application layer, using SLF4J with key-value fields: `event=step_transition runId=… stepId=… workerId=… attemptNumber=… from=… to=…`. The lines of one run are written under its lock, in the order its changes were applied (D-061).
+- NFR-14: one structured log line per step transition from the application layer, using SLF4J with key-value fields: `event=step_transition runId=… stepId=… workerId=… attemptNumber=… from=… to=…`. The lines of one run are written under its lock, in the order its changes were applied (D-061). A T5 line (`from=pending to=blocked`) has `workerId=` empty and `attemptNumber=0`, and comes right after the `in_progress → failed` line that caused it, in walk order (D-062).
 - NFR-15: Spring Actuator health endpoint.
 - NFR-16 (optional): Micrometer counters `scheduler.claims`, `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`.
 

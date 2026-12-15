@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
@@ -73,7 +74,8 @@ public class RunService {
 
     /**
      * Records the result of a claimed attempt (spec §2.4). The run is checked first, then the input, all before the
-     * run lock is taken (D-017); the step checks run inside {@link Run#complete}.
+     * run lock is taken (D-017); the step checks run inside {@link Run#complete}. Logs the step's line, then one
+     * line per step its final failure blocked, in walk order, with that step's own empty worker and attempt 0 (D-062).
      */
     public CompletionOutcome complete(String runId, String stepId, String workerId, Integer attemptNumber, String result) {
         if (repository.findLock(runId).isEmpty()) {
@@ -84,8 +86,19 @@ public class RunService {
         CompletionResult parsed = CompletionResult.parse(result);
 
         return changeRun(runId, run -> run.complete(stepId, workerId, attemptNumber, parsed),
-                outcome -> List.of(TransitionLog.stepTransition(runId, stepId, workerId, attemptNumber,
-                        StepStatus.IN_PROGRESS, outcome.stepStatus())));
+                outcome -> completionLogLines(runId, workerId, attemptNumber, outcome));
+    }
+
+    private static List<String> completionLogLines(
+            String runId, String workerId, int attemptNumber, CompletionOutcome outcome) {
+        List<String> lines = new ArrayList<>();
+        lines.add(TransitionLog.stepTransition(runId, outcome.stepId(), workerId, attemptNumber,
+                StepStatus.IN_PROGRESS, outcome.stepStatus()));
+        for (String blockedStepId : outcome.blockedStepIds()) {
+            lines.add(TransitionLog.stepTransition(runId, blockedStepId, null, 0,
+                    StepStatus.PENDING, StepStatus.BLOCKED));
+        }
+        return lines;
     }
 
     private Run newRun(String requestId, WorkflowDefinition definition) {

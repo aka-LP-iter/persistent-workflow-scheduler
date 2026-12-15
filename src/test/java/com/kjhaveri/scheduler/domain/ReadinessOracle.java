@@ -31,7 +31,7 @@ final class ReadinessOracle {
                 .toList();
     }
 
-    /** I-1 to I-4, I-6, I-7, I-10 and I-11 (state-machine §4). I-5 joins in slice 05. */
+    /** I-1 to I-8, I-10 and I-11 (state-machine §4). */
     static void assertInvariants(Run run, WorkflowDefinition definition) {
         Map<String, RunSummary.Step> steps = run.summary().steps().stream()
                 .collect(Collectors.toMap(RunSummary.Step::stepId, Function.identity()));
@@ -53,6 +53,11 @@ final class ReadinessOracle {
                 assertThat(step.dependencies()).as("I-4 %s", id)
                         .allMatch(dependency -> statuses.get(dependency) == StepStatus.SUCCEEDED);
             }
+            if (step.dependencies().stream().anyMatch(
+                    dependency -> statuses.get(dependency) == StepStatus.FAILED
+                            || statuses.get(dependency) == StepStatus.BLOCKED)) {
+                assertThat(state.status()).as("I-5 %s", id).isEqualTo(StepStatus.BLOCKED);
+            }
             if (state.status() == StepStatus.BLOCKED) {
                 assertThat(state.attemptCount()).as("I-6 %s", id).isZero();
             }
@@ -61,8 +66,21 @@ final class ReadinessOracle {
                     .count();
             assertThat(run.unmetDependencies(id)).as("I-11 %s", id).isEqualTo(unmet);
         }
+        RunStatus expectedRunStatus = runStatusOf(statuses);
+        assertThat(run.status()).as("I-8 status").isEqualTo(expectedRunStatus);
+        assertThat(run.summary().runStatus()).as("I-8 summary").isEqualTo(expectedRunStatus);
         assertThat(run.readyStepIds()).as("I-10 ready set").isEqualTo(runnableStepIds(run, definition));
         assertThat(run.hasRunnableSteps()).isEqualTo(!run.readyStepIds().isEmpty());
+    }
+
+    /** State-machine §3, worked out from the step statuses alone. */
+    static RunStatus runStatusOf(Map<String, StepStatus> statuses) {
+        if (statuses.values().stream().allMatch(status -> status == StepStatus.SUCCEEDED)) {
+            return RunStatus.SUCCEEDED;
+        }
+        boolean canProgress = statuses.values().stream()
+                .anyMatch(status -> status == StepStatus.PENDING || status == StepStatus.IN_PROGRESS);
+        return canProgress ? RunStatus.RUNNING : RunStatus.FAILED;
     }
 
     private static Map<String, StepStatus> statuses(Run run) {

@@ -98,4 +98,4 @@ Rules:
 
 ## Lessons learned
 Add a line here when an agent repeats a mistake, so later slices avoid it.
-- (none yet)
+- A domain method must check every guard it relies on, internal assertions included, before its first change. Slices 04 (S-2) and 05 (S-1) both had an "impossible" guard throw after a step had already changed, leaving a half-applied run.

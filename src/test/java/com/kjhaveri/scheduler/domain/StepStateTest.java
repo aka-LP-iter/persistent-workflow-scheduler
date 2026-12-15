@@ -149,7 +149,7 @@ class StepStateTest {
     }
 
     @Test
-    @DisplayName("dependencySucceeded on a step that is not pending throws and changes nothing")
+    @DisplayName("dependencySucceeded on an in_progress step throws and changes nothing")
     void dependencySucceededNotPendingThrows() {
         // StepState does not check readiness itself (Run does), so it can be claimed with unmet dependencies here.
         StepState state = new StepState(new StepDefinition("c", 1, 3, Set.of("a", "b")));
@@ -157,6 +157,66 @@ class StepStateTest {
 
         assertThatThrownBy(state::dependencySucceeded).isInstanceOf(IllegalStateException.class);
         assertThat(state.unmetDependencies()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T-88 T5 moves a pending step to blocked, keeping attemptCount 0 and no worker (I-6)")
+    void block() {
+        StepState state = new StepState(new StepDefinition("b", 1, 3, Set.of("a")));
+
+        state.block();
+
+        assertThat(state.status()).isEqualTo(StepStatus.BLOCKED);
+        assertThat(state.attemptCount()).isZero();
+        assertThat(state.lastWorkerId()).isNull();
+        assertThat(state.unmetDependencies()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T-88 block on an in_progress, succeeded, failed or blocked step throws and changes nothing")
+    void blockNotPendingThrows() {
+        StepState inProgress = stateOf(1);
+        inProgress.claim("w1");
+        assertThatThrownBy(inProgress::block).isInstanceOf(IllegalStateException.class)
+                .hasMessage("A step must be pending to be blocked, this one is in_progress");
+        assertThat(inProgress.status()).isEqualTo(StepStatus.IN_PROGRESS);
+
+        StepState succeeded = stateOf(1);
+        succeeded.claim("w1");
+        succeeded.succeed();
+        assertThatThrownBy(succeeded::block).isInstanceOf(IllegalStateException.class);
+        assertThat(succeeded.status()).isEqualTo(StepStatus.SUCCEEDED);
+
+        StepState failed = stateOf(1);
+        failed.claim("w1");
+        failed.fail();
+        assertThatThrownBy(failed::block).isInstanceOf(IllegalStateException.class);
+        assertThat(failed.status()).isEqualTo(StepStatus.FAILED);
+
+        StepState blocked = stateOf(1);
+        blocked.block();
+        assertThatThrownBy(blocked::block).isInstanceOf(IllegalStateException.class);
+        assertThat(blocked.status()).isEqualTo(StepStatus.BLOCKED);
+    }
+
+    @Test
+    @DisplayName("T-82 dependencySucceeded on a blocked step lowers the count and leaves it blocked (I-11)")
+    void dependencySucceededOnBlockedStep() {
+        StepState state = new StepState(new StepDefinition("d", 1, 3, Set.of("b", "c")));
+        state.block();
+
+        assertThat(state.dependencySucceeded()).isEqualTo(1);
+        assertThat(state.status()).isEqualTo(StepStatus.BLOCKED);
+    }
+
+    @Test
+    @DisplayName("dependencySucceeded on a blocked step at 0 throws and changes nothing")
+    void dependencySucceededOnBlockedAtZeroThrows() {
+        StepState state = stateOf(3);
+        state.block();
+
+        assertThatThrownBy(state::dependencySucceeded).isInstanceOf(IllegalStateException.class);
+        assertThat(state.unmetDependencies()).isZero();
     }
 
     private static StepState stateOf(int maxAttempts) {

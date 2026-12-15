@@ -112,7 +112,7 @@ class RunServiceCompleteTest {
         CompletionOutcome outcome = runService.complete(runId, "a", "w1", 1, "success");
 
         RunSummary summary = runService.getSummary(runId);
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.SUCCEEDED, 1, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.SUCCEEDED, 1, RunStatus.RUNNING, List.of()));
         assertThat(summary.runStatus()).isEqualTo(outcome.runStatus());
         assertThat(summary.steps()).contains(new RunSummary.Step("a", outcome.stepStatus(), outcome.attemptCount(), "w1"));
         assertThat(runService.claim(runId, "w2", 5)).extracting("stepId").containsExactly("b");

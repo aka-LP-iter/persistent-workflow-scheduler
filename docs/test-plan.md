@@ -94,7 +94,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | ID | Level | Case | Expected |
 |---|---|---|---|
 | T-80 | U | Step fails for good | direct `pending` dependents `blocked` |
-| T-81 | U | Chain a→b→c→d, a fails | b, c, d all `blocked` in one operation (D-016) |
+| T-81 | U | Chain a→b→c→d, a fails | b, c, d all `blocked` in one operation (D-016); log lines `a in_progress→failed`, then one `pending→blocked` line per blocked step in walk order, with empty `workerId` and `attemptNumber` 0 (D-062) |
 | T-82 | U | Diamond, b fails, c still running | d `blocked`; c continues normally |
 | T-83 | U | Two independent branches, one fails | other branch still claimable; run stays `running` |
 | T-84 | U+A | All steps succeed | run `succeeded` |

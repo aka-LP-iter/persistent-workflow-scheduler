@@ -78,6 +78,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-023 Completion returns the new state | More response fields to keep stable | No change needed |
 | D-045 Long ids rejected, log values escaped | One more error code | Structured JSON logs |
 | D-061 Log lines written under the run lock | The run lock is held a little longer while the line is written; only that run waits | Audit history in a `step_attempt` table or event log in the same transaction (design §8.3); async appender for operator logs |
+| D-062 Blocked-step log line describes the blocked step | A reader looks one line up for the failure that caused the block | A `caused_by_step_id` column in the audit table (design §8.3) |
 
 ## Errors
 | Decision | Trade-off | In production |

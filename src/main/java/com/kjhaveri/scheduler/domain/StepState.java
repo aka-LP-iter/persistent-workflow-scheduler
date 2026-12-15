@@ -85,18 +85,38 @@ final class StepState {
         status = StepStatus.FAILED;
     }
 
+    /** T5: pending → blocked, because a dependency failed or was blocked. Never claimed, so no attempt or worker (I-6). */
+    void block() {
+        checkCanBlock();
+        status = StepStatus.BLOCKED;
+    }
+
+    /** The guard of {@link #block()}, without the change, so {@link Run} can check a whole cascade first. */
+    void checkCanBlock() {
+        requireStatus(StepStatus.PENDING, "be blocked");
+    }
+
     /**
-     * One of this step's dependencies succeeded (D-054). A dependent of an in_progress step is always pending (I-4).
+     * One of this step's dependencies succeeded (D-054). The step is pending, or blocked when another of its
+     * dependencies failed while this one was in progress; the count is kept in both cases (I-11).
      *
      * @return the new number of unmet dependencies
      */
     int dependencySucceeded() {
-        requireStatus(StepStatus.PENDING, "count a dependency as succeeded");
+        checkCanCountDependencySucceeded();
+        unmetDependencies -= 1;
+        return unmetDependencies;
+    }
+
+    /** The guard of {@link #dependencySucceeded()}, without the change, so {@link Run} can check every dependent first. */
+    void checkCanCountDependencySucceeded() {
+        if (status != StepStatus.PENDING && status != StepStatus.BLOCKED) {
+            throw new IllegalStateException("A step must be pending or blocked to count a dependency as succeeded, "
+                    + "this one is " + nameOf(status));
+        }
         if (unmetDependencies == 0) {
             throw new IllegalStateException("A step with no unmet dependencies cannot have one succeed");
         }
-        unmetDependencies -= 1;
-        return unmetDependencies;
     }
 
     /** Message such as "A step must be pending to be claimed, this one is in_progress". */

@@ -1,12 +1,16 @@
 package com.kjhaveri.scheduler.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -87,9 +91,10 @@ public final class Run {
     }
 
     /**
-     * Records the result of the attempt a worker claimed (spec §2.4): T2, T3 or T4 (state-machine §2).
-     * Runs the input checks and then D-017 checks 3 to 6 before changing anything, so it applies
-     * everything or nothing (state-machine §5).
+     * Records the result of the attempt a worker claimed (spec §2.4): T2, T3, or T4 with its T5 cascade
+     * (state-machine §2).
+     * Runs the input checks, D-017 checks 3 to 6, and the guards of every step it will change (T2 dependents,
+     * the T5 cascade) before changing anything, so it applies everything or nothing (state-machine §5).
      */
     public CompletionOutcome complete(String stepId, String workerId, int attemptNumber, CompletionResult result) {
         IdRules.checkWorkerId(workerId);
@@ -110,11 +115,15 @@ public final class Run {
             throw new DomainException(ErrorCode.ATTEMPT_MISMATCH, "attemptNumber is not the step's current attempt");
         }
 
+        List<String> blockedStepIds = List.of();
         if (result == CompletionResult.SUCCESS) {
+            List<StepState> dependents = dependentsByStepId.get(stepId).stream().map(stepStates::get).toList();
+            // Guards first, so a broken one throws before anything changes (state-machine §5).
+            dependents.forEach(StepState::checkCanCountDependencySucceeded);
             state.succeed();
-            for (String dependentId : dependentsByStepId.get(stepId)) {
-                StepState dependent = stepStates.get(dependentId);
-                if (dependent.dependencySucceeded() == 0) {
+            for (StepState dependent : dependents) {
+                // A blocked dependent keeps its count (I-11) but is never ready.
+                if (dependent.dependencySucceeded() == 0 && dependent.status() == StepStatus.PENDING) {
                     readySet.add(dependent.definition());
                 }
             }
@@ -122,11 +131,14 @@ public final class Run {
             state.retry();
             readySet.add(state.definition());
         } else {
+            // The walk only reads and checks, so a broken guard throws before anything changes (state-machine §5).
+            List<StepState> toBlock = dependentsToBlock(stepId);
             state.fail();
-            // T5 (block dependents) goes here in slice 05.
+            toBlock.forEach(StepState::block);
+            blockedStepIds = toBlock.stream().map(dependent -> dependent.definition().stepId()).toList();
         }
         version++;
-        return new CompletionOutcome(stepId, state.status(), state.attemptCount(), status());
+        return new CompletionOutcome(stepId, state.status(), state.attemptCount(), status(), blockedStepIds);
     }
 
     /** Whether a claim would return anything (D-054). */
@@ -151,9 +163,20 @@ public final class Run {
         return definition.workflowName();
     }
 
-    /** Always running for now; slice 05 derives it from the step states. */
+    /**
+     * Derived from the step statuses on every read, never stored (state-machine §3, R-7, D-004):
+     * all succeeded → succeeded; else none pending or in_progress → failed; else running.
+     */
     public RunStatus status() {
-        return RunStatus.RUNNING;
+        boolean allSucceeded = true;
+        for (StepState state : stepStates.values()) {
+            StepStatus status = state.status();
+            if (status == StepStatus.PENDING || status == StepStatus.IN_PROGRESS) {
+                return RunStatus.RUNNING;
+            }
+            allSucceeded &= status == StepStatus.SUCCEEDED;
+        }
+        return allSucceeded ? RunStatus.SUCCEEDED : RunStatus.FAILED;
     }
 
     public RunSummary summary() {
@@ -161,6 +184,34 @@ public final class Run {
                 .map(entry -> summaryOf(entry.getKey(), entry.getValue()))
                 .toList();
         return new RunSummary(runId, workflowName(), status(), steps);
+    }
+
+    /**
+     * T5, read only: every pending step that depends on {@code failedStepId}, directly or transitively (R-2, D-016),
+     * breadth first. A step already blocked was blocked with its dependents by an earlier failure, so the walk
+     * stops there. Any other status is impossible: an in_progress or finished step's dependencies all succeeded.
+     * Checks each step's T5 guard, and that it is not ready (D-054), without changing anything.
+     *
+     * @return the steps to block, in walk order, each once
+     */
+    private List<StepState> dependentsToBlock(String failedStepId) {
+        Set<StepState> toBlock = new LinkedHashSet<>();
+        Deque<String> toVisit = new ArrayDeque<>(dependentsByStepId.get(failedStepId));
+        while (!toVisit.isEmpty()) {
+            String dependentId = toVisit.poll();
+            StepState dependent = stepStates.get(dependentId);
+            if (dependent.status() == StepStatus.BLOCKED || toBlock.contains(dependent)) {
+                continue;
+            }
+            // Asserted, not handled (D-054): a dependent of an unsucceeded step has an unmet dependency.
+            if (readySet.contains(dependent.definition())) {
+                throw new IllegalStateException("Step " + dependentId + " is ready but depends on a failed step");
+            }
+            dependent.checkCanBlock();
+            toBlock.add(dependent);
+            toVisit.addAll(dependentsByStepId.get(dependentId));
+        }
+        return List.copyOf(toBlock);
     }
 
     /** For tests in this package: the ready set's step ids, in claim order. */
@@ -171,6 +222,11 @@ public final class Run {
     /** For tests in this package. */
     int unmetDependencies(String stepId) {
         return stepStates.get(stepId).unmetDependencies();
+    }
+
+    /** For tests in this package, to build states the public methods rule out. */
+    StepState stepState(String stepId) {
+        return stepStates.get(stepId);
     }
 
     private static RunSummary.Step summaryOf(String stepId, StepState state) {
