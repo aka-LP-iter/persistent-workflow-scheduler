@@ -35,5 +35,5 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - All four phases done. Ready for `/review-slice 07-readme`. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
 
 ## Deviations from plan
-- README is 234 lines, below the plan's 250 to 350 line budget. Every checklist item is covered; padding to reach the lower bound would work against the assessment's "short README". Human to confirm at review.
+- README is 234 lines, below the plan's 250 to 350 line budget. Every checklist item is covered; padding to reach the lower bound would work against the assessment's "short README". Accepted by the human (2026-12-15).
 - One line added beyond the plan's section list: "Not built" under Assumptions, from spec §7 (out of scope). No behaviour change.
