@@ -53,7 +53,7 @@ The service is complete: eight endpoints, 805 green tests, `domain` line coverag
 - Repository: `origin` is `github.com/aka-LP-iter/persistent-workflow-scheduler` (for a clone command in the README).
 
 Doc material the README is built from (reused, not changed):
-- `docs/tradeoffs.md:10-23` "Beyond the exercise" (12 rows → assumptions); `:25-97` trade-offs by area.
+- `docs/tradeoffs.md:10-24` "Beyond the exercise" (13 rows → assumptions, the last added in this research); `:26-98` trade-offs by area.
 - `docs/design.md:127-193` §8.1 to §8.6 (production evolution and the follow-up answers); `:48-67` §3, §4 (today's storage and locking).
 - `docs/spec.md:25-141` API; `:184-205` §4.2 error codes; `:251-276` §6 scenario; `:278-279` §7 out of scope.
 - `docs/features/06-hardening/handoff.md` "Built" and "Tests added": T-107 timings (claim/complete p99 ≤ 6 µs, summary 19 µs, 999-step cascade 550 µs, claim from any run over 1,000 ready runs 133 µs, 503 µs with 10,000 finished runs) and coverage.
@@ -64,7 +64,7 @@ Doc material the README is built from (reused, not changed):
   - How to run: JDK 21 requirement (and how to point `JAVA_HOME` at it), `./mvnw test`, `./mvnw spring-boot:run`, port 8080, `./mvnw test -Dtest=…`, coverage report path, first run downloads Maven. Windows: `mvnw.cmd`.
   - API: the eight endpoints in a table, the error body, a curl walk-through of spec §6 (register, start, claim, complete, summary), and a pointer to spec §2 and §4.2 for codes. Note that ids are in the URL (D-020).
   - Storage choice: in-memory behind `WorkflowDefinitionRepository` and `RunRepository` (D-002), what is lost on restart (NFR-10), and how claims stay safe today (one lock per run, design §4) and with several instances (row lock, design §8.1). This answers the assessment's "Notes" item.
-  - Assumptions: the 12 rows of "Beyond the exercise", plus the per-run claim order ruling (#16), no authentication (D-022), no leases or timeouts (D-018), ids in URLs (D-020).
+  - Assumptions: the 13 rows of "Beyond the exercise" (including the per-run claim order ruling, #16), plus no authentication (D-022), no leases or timeouts (D-018), ids in URLs (D-020).
   - Trade-offs: a short selection from `tradeoffs.md` with a link to the full table.
   - Production evolution: a short answer to each of the four follow-up questions, from design §8.1 to §8.4, plus versioning (§8.5) and long polling (§8.6), with links.
   - Known behaviour: matrix parameters (#18); `/actuator/metrics` deliberately not exposed (D-071).
@@ -81,7 +81,7 @@ No **CONFLICT** found between docs, or between docs and code, for this slice.
 
 - **Length versus "short README".** The assessment asks for a short README; the slice checklist asks for every assumption, every follow-up answer and the API. The plan should keep each section to a table or a few bullets and link to `tradeoffs.md` and `design.md` §8 for detail. A suggested budget for the plan to fix: about 250 to 350 lines.
 - **Fresh-clone check needs care.** NFR-21 says "only JDK 21", but the `only-script` wrapper downloads Maven on first run, so network access is also needed; the README should say so. This Mac has no Java on the default `PATH`, so the README must explain `JAVA_HOME` without assuming Homebrew (Homebrew path as an example only).
-- **Claim order ruling has no decision entry.** It lives only in `docs/features/05b-claim-any-run/research.md:88-89` and issue #16. Open question for the human: should the plan also add it as a row in `tradeoffs.md` "Beyond the exercise" (a doc-only change, no behaviour change, so no decision entry needed), so the README's assumptions list and that table stay one-to-one?
+- **Claim order ruling has no decision entry.** It lived only in `docs/features/05b-claim-any-run/research.md:88-89` and issue #16. **Resolved by the human (2026-12-15):** added as a row in `tradeoffs.md` "Beyond the exercise" (doc only, no behaviour change, so no decision entry), so the README's assumptions list and that table stay one-to-one. That table now has 13 rows.
 - **curl examples differ from the exercise bodies.** The exercise sends `workflowName` and `runId` in bodies; we take them from the URL (D-020). D-038 means the exercise bodies still work (the extra fields are ignored). The README should show both facts so a reviewer comparing with the exercise isn't surprised.
 - **Numbers in the README go stale.** Test count (805), coverage (99.72 %) and T-107 timings are snapshots from slice 06 on a dev Mac. The README should label them as measured at slice 06 close, or the plan should re-measure at implement time.
 - **Read list in `slices.md` is narrower than the README needs.** It lists decisions, tradeoffs, design §8 and STATUS, but the API and storage sections also need spec §2, §4.2, §6, §7 and design §3, §4. I read those; noting it so the plan phase does too.

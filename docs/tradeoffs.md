@@ -21,6 +21,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | `requestId` matching | Not defined | Compared exactly as sent: never trimmed, upper and lower case differ | D-052 |
 | Reading a definition | Not asked for | `GET /workflows/{workflowName}` | D-033 |
 | Claiming from any run | Claim takes a `runId` | `POST /claims` added next to the required claim within one run; the least recently served ready run goes first | D-058 |
+| Claim order across runs | "Higher priority first, then smaller stepId"; every claim names a run | The rule applies within one run. `POST /claims` takes turns between runs, so it can return a lower-priority step from one run before a higher-priority step from another | D-058, slice 05b ruling (issue #16) |
 
 ## Architecture and storage
 | Decision | Trade-off | In production |
