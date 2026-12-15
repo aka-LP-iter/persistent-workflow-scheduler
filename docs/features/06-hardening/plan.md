@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/06-hardening/research.md
 git_commit: fac14d1
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: 06-hardening (acceptance tests and hardening)
