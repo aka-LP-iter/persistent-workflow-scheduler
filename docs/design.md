@@ -57,7 +57,7 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 
 ## 4. Concurrency (D-003)
 - One `ReentrantLock` per run, stored with the run and created with it (D-057). `RunRepository.findLock(runId)` returns it; the application layer takes and releases it.
-- `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
+- `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND` in wait mode, an empty result in skip mode) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
 - Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051), then writes the change's `step_transition` log lines, still before unlocking (D-061). It is the only way to change a run.
 - Both methods take a lock mode (D-063): wait (`lock()`) for start, summary, claim within one run and complete; skip (`tryLock()`, giving nothing for a busy run) for `runsWithRunnableSteps()` and `tryClaim`.
 - Claims on different runs never share a lock (NFR-2). A run lock is the only lock in the service.
