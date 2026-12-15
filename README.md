@@ -29,10 +29,115 @@ Other commands:
 - On Windows, use `mvnw.cmd` instead of `./mvnw`.
 
 ## API
-_To be written (phase 2)._
+All requests and responses are JSON. Full contracts and every error code: [`docs/spec.md`](docs/spec.md) §2 and §4.2.
+
+| Method and path | Does | Success |
+|---|---|---|
+| `POST /workflows` | Register a workflow definition | `201`, the stored definition |
+| `GET /workflows/{workflowName}` | Read a definition | `200` |
+| `POST /workflows/{workflowName}/runs` | Start a run, idempotent by `(workflowName, requestId)` | `201` new run, `200` existing run |
+| `GET /runs/{runId}` | Run summary, steps sorted by `stepId` | `200` |
+| `POST /runs/{runId}/claims` | Claim up to `maxCount` runnable steps of one run | `200`, a list (maybe empty) |
+| `POST /claims` | Claim up to `maxCount` runnable steps from any run | `200`, a list (maybe empty) |
+| `POST /runs/{runId}/steps/{stepId}/completions` | Complete a claimed attempt with `success` or `fail` | `200`, the step's new state |
+| `GET /actuator/health` | Health check | `200` |
+
+Every error has the same body. `details` appears only when a definition is rejected, and lists every problem found (up to 100):
+```json
+{ "code": "STEP_NOT_IN_PROGRESS", "message": "The step is not in progress" }
+```
+Mostly: not found is `404`, bad input is `400`, and a conflict with current state is `409` (a name already registered, or a completion that doesn't match the current claim: wrong status, worker or attempt).
+
+**Ids live in the URL** (D-020), so the run endpoints' bodies carry only the other fields. The exercise's example bodies, which also include `workflowName` or `runId`, still work: those endpoints ignore unknown fields, and the URL wins (D-038).
 
 ## Walk-through
-_To be written (phase 2)._
+The exercise's example, run against a freshly started service. Responses are shown as `#` comments.
+
+Register the definition:
+```bash
+curl -s -X POST localhost:8080/workflows -H 'Content-Type: application/json' -d '{
+  "workflowName": "model-publish",
+  "steps": [
+    { "stepId": "load-model",       "priority": 10, "maxAttempts": 1, "dependencies": [] },
+    { "stepId": "validate-schema",  "priority": 9,  "maxAttempts": 2, "dependencies": ["load-model"] },
+    { "stepId": "write-audit",      "priority": 5,  "maxAttempts": 1, "dependencies": ["load-model"] },
+    { "stepId": "persist-metadata", "priority": 8,  "maxAttempts": 1, "dependencies": ["validate-schema"] },
+    { "stepId": "publish-event",    "priority": 7,  "maxAttempts": 1, "dependencies": ["persist-metadata", "write-audit"] }
+  ]
+}'
+# 201 Created, Location: /workflows/model-publish; the body is the stored definition
+```
+
+Start a run, then send the exercise's own body for the same `requestId`. The second call returns the same run with `200`:
+```bash
+curl -s -X POST localhost:8080/workflows/model-publish/runs -H 'Content-Type: application/json' \
+  -d '{ "requestId": "req-1001" }'
+# 201 Created, Location: /runs/run-1
+# {"runId":"run-1","workflowName":"model-publish","runStatus":"running"}
+
+curl -s -X POST localhost:8080/workflows/model-publish/runs -H 'Content-Type: application/json' \
+  -d '{ "workflowName": "model-publish", "requestId": "req-1001" }'
+# 200 OK
+# {"runId":"run-1","workflowName":"model-publish","runStatus":"running"}
+```
+
+Claim and complete, as in the exercise:
+```bash
+curl -s -X POST localhost:8080/runs/run-1/claims -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "maxCount": 2 }'
+# [{"stepId":"load-model","attemptNumber":1}]
+
+curl -s -X POST localhost:8080/runs/run-1/steps/load-model/completions -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "attemptNumber": 1, "result": "success" }'
+# {"runId":"run-1","stepId":"load-model","stepStatus":"succeeded","attemptCount":1,"runStatus":"running"}
+
+curl -s -X POST localhost:8080/runs/run-1/claims -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "maxCount": 2 }'
+# [{"stepId":"validate-schema","attemptNumber":1},{"stepId":"write-audit","attemptNumber":1}]
+
+curl -s -X POST localhost:8080/runs/run-1/steps/write-audit/completions -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "attemptNumber": 1, "result": "success" }'
+# {"runId":"run-1","stepId":"write-audit","stepStatus":"succeeded","attemptCount":1,"runStatus":"running"}
+
+curl -s -X POST localhost:8080/runs/run-1/steps/validate-schema/completions -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "attemptNumber": 1, "result": "fail" }'
+# {"runId":"run-1","stepId":"validate-schema","stepStatus":"pending","attemptCount":1,"runStatus":"running"}
+
+curl -s -X POST localhost:8080/runs/run-1/claims -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-b", "maxCount": 2 }'
+# [{"stepId":"validate-schema","attemptNumber":2}]
+```
+
+The run summary:
+```bash
+curl -s localhost:8080/runs/run-1
+# {"runId":"run-1","workflowName":"model-publish","runStatus":"running","steps":[
+#   {"stepId":"load-model","status":"succeeded","attemptCount":1,"lastWorkerId":"worker-a"},
+#   {"stepId":"persist-metadata","status":"pending","attemptCount":0,"lastWorkerId":null},
+#   {"stepId":"publish-event","status":"pending","attemptCount":0,"lastWorkerId":null},
+#   {"stepId":"validate-schema","status":"in_progress","attemptCount":2,"lastWorkerId":"worker-b"},
+#   {"stepId":"write-audit","status":"succeeded","attemptCount":1,"lastWorkerId":"worker-a"}]}
+```
+
+A worker that serves many runs can claim from any run. Start a second run, then claim. Only `run-2` has a runnable step, so one step comes back although `maxCount` is 2:
+```bash
+curl -s -X POST localhost:8080/workflows/model-publish/runs -H 'Content-Type: application/json' \
+  -d '{ "requestId": "req-1002" }'
+# 201 Created
+# {"runId":"run-2","workflowName":"model-publish","runStatus":"running"}
+
+curl -s -X POST localhost:8080/claims -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-c", "maxCount": 2 }'
+# [{"runId":"run-2","stepId":"load-model","attemptNumber":1}]
+```
+
+Completing an attempt a second time is rejected:
+```bash
+curl -s -X POST localhost:8080/runs/run-1/steps/load-model/completions -H 'Content-Type: application/json' \
+  -d '{ "workerId": "worker-a", "attemptNumber": 1, "result": "success" }'
+# 409 Conflict
+# {"code":"STEP_NOT_IN_PROGRESS","message":"The step is not in progress"}
+```
 
 ## Storage choice
 _To be written (phase 3)._
