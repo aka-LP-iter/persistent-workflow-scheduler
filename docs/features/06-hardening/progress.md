@@ -1,0 +1,89 @@
+# Progress: 06-hardening (acceptance tests and hardening)
+
+Updated by the implement session after every step, so a new session can resume.
+
+## Phase 1: Golden scenario through the API
+- [ ] Tests written: T-100, T-101, T-102
+- [ ] Code written (none expected)
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 2: Randomized invariant test
+- [ ] `ReadinessOracle` public, I-9 added
+- [ ] Tests written: T-104
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 3: Stress test and captured logs
+- [ ] Tests written: T-103, T-106
+- [ ] Code written (none expected)
+- [ ] `./mvnw test` green
+- [ ] `ConcurrentStressTest` passed 3 times
+- [ ] Committed: `<hash>`
+
+## Phase 4: Timing sanity check
+- [ ] Tests written: T-107
+- [ ] Numbers recorded below
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 5: Request body limit (D-067)
+- [ ] Decision D-067 approved and its Affects docs updated
+- [ ] Tests written: T-105 (MockMvc)
+- [ ] Code written
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 6: Error message and log context (D-068)
+- [ ] Decision D-068 approved and its Affects docs updated
+- [ ] Tests written: T-110
+- [ ] Code written
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 7: The `/error` path and the D-027 gaps (D-069)
+- [ ] Decision D-069 approved (supersedes D-027) and its Affects docs updated
+- [ ] Tests written: T-112
+- [ ] Code written
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 8: Container rejections (D-070)
+- [ ] Option chosen by the human: A or B
+- [ ] Timeboxed check of the valve done; result noted below
+- [ ] Tests written: T-111, T-105 (real container), T-112 (`/error` through Tomcat)
+- [ ] Code written
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 9: Coverage gate (NFR-19)
+- [ ] JaCoCo added (version: ___)
+- [ ] T-109: measured `domain` line coverage: ___ %
+- [ ] Gate seen to fail with the minimum raised above the measured value
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 10 (optional): Counters (D-071)
+- [ ] Kept or cut: ___
+- [ ] Decision D-071 approved and its Affects docs updated
+- [ ] Tests written: T-108
+- [ ] Code written
+- [ ] `./mvnw test` green, `ConcurrentStressTest` passed 3 times
+- [ ] Committed: `<hash>`
+
+## Timing numbers (T-107)
+| Case | p50 | p99 |
+|---|---|---|
+| (a) claim, 1,000-step workflow | | |
+| (a) complete | | |
+| (a) summary | | |
+| (b) final fail blocking 999 steps | | |
+| (c) claim from any run, 1,000 ready runs | | |
+| (d) as (c) plus 10,000 finished runs (recorded only) | | |
+
+## Notes for a resuming session
+- Run tests with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
+- Nothing started yet.
+
+## Deviations from plan
+- None.
