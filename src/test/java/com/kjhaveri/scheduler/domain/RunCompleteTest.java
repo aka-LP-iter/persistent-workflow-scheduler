@@ -77,7 +77,7 @@ class RunCompleteTest {
     }
 
     @Test
-    @DisplayName("T-63 maxAttempts 1 and fail moves the step to failed at once")
+    @DisplayName("T-63 maxAttempts 1 and fail moves the step to failed at once; the single-step run is failed")
     void failWithOneAttemptFailsAtOnce() {
         WorkflowDefinition definition = workflow(stepWithAttempts("a", 1, 1));
         Run run = newRun(definition);
@@ -85,7 +85,7 @@ class RunCompleteTest {
 
         CompletionOutcome outcome = run.complete("a", "w1", 1, FAIL);
 
-        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 1, RunStatus.RUNNING));
+        assertThat(outcome).isEqualTo(new CompletionOutcome("a", StepStatus.FAILED, 1, RunStatus.FAILED));
         assertThat(run.readyStepIds()).isEmpty();
         ReadinessOracle.assertInvariants(run, definition);
     }

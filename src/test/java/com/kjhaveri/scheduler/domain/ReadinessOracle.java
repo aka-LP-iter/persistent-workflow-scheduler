@@ -31,7 +31,7 @@ final class ReadinessOracle {
                 .toList();
     }
 
-    /** I-1 to I-4, I-6, I-7, I-10 and I-11 (state-machine §4). I-5 joins in slice 05. */
+    /** I-1 to I-4, I-6 to I-8, I-10 and I-11 (state-machine §4). */
     static void assertInvariants(Run run, WorkflowDefinition definition) {
         Map<String, RunSummary.Step> steps = run.summary().steps().stream()
                 .collect(Collectors.toMap(RunSummary.Step::stepId, Function.identity()));
@@ -61,8 +61,21 @@ final class ReadinessOracle {
                     .count();
             assertThat(run.unmetDependencies(id)).as("I-11 %s", id).isEqualTo(unmet);
         }
+        RunStatus expectedRunStatus = runStatusOf(statuses);
+        assertThat(run.status()).as("I-8 status").isEqualTo(expectedRunStatus);
+        assertThat(run.summary().runStatus()).as("I-8 summary").isEqualTo(expectedRunStatus);
         assertThat(run.readyStepIds()).as("I-10 ready set").isEqualTo(runnableStepIds(run, definition));
         assertThat(run.hasRunnableSteps()).isEqualTo(!run.readyStepIds().isEmpty());
+    }
+
+    /** State-machine §3, worked out from the step statuses alone. */
+    static RunStatus runStatusOf(Map<String, StepStatus> statuses) {
+        if (statuses.values().stream().allMatch(status -> status == StepStatus.SUCCEEDED)) {
+            return RunStatus.SUCCEEDED;
+        }
+        boolean canProgress = statuses.values().stream()
+                .anyMatch(status -> status == StepStatus.PENDING || status == StepStatus.IN_PROGRESS);
+        return canProgress ? RunStatus.RUNNING : RunStatus.FAILED;
     }
 
     private static Map<String, StepStatus> statuses(Run run) {

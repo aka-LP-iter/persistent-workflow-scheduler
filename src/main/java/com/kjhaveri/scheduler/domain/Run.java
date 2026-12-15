@@ -151,9 +151,20 @@ public final class Run {
         return definition.workflowName();
     }
 
-    /** Always running for now; slice 05 derives it from the step states. */
+    /**
+     * Derived from the step statuses on every read, never stored (state-machine §3, R-7, D-004):
+     * all succeeded → succeeded; else none pending or in_progress → failed; else running.
+     */
     public RunStatus status() {
-        return RunStatus.RUNNING;
+        boolean allSucceeded = true;
+        for (StepState state : stepStates.values()) {
+            StepStatus status = state.status();
+            if (status == StepStatus.PENDING || status == StepStatus.IN_PROGRESS) {
+                return RunStatus.RUNNING;
+            }
+            allSucceeded &= status == StepStatus.SUCCEEDED;
+        }
+        return allSucceeded ? RunStatus.SUCCEEDED : RunStatus.FAILED;
     }
 
     public RunSummary summary() {
