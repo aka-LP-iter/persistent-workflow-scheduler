@@ -14,7 +14,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
-## Phase 3: Log lines for blocked steps (needs D-062 approved)
+## Phase 3: Log lines for blocked steps (D-062 option A, approved)
 - [ ] D-062 added to `decisions.md`, Affects docs updated
 - [ ] Tests written: T-81 (log), T-88 (log), `TransitionLogTest`
 - [ ] Code written

@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/05-blocking-run-status/research.md
 git_commit: 7541d78
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: Blocking propagation and run status
@@ -38,7 +38,7 @@ All behaviour lives in the `Run` aggregate (design §2, §5 "Complete"); the ser
 - `Run.complete`, T4 branch: a private `blockDependents(stepId)` does a breadth-first walk of `dependentsByStepId` from the failed step with an `ArrayDeque`. A dependent that is `pending` is blocked and queued; one already `blocked` is skipped (it and its dependents were blocked earlier). Any other status is impossible (state-machine §2: an `in_progress` or finished step's dependencies all succeeded), so `block()`'s guard throws. Before blocking, `Run` checks the step is not in the ready set and throws `IllegalStateException` if it is: "asserted, not handled" (D-054). Returns the blocked step ids in walk order. Still one `version++` per call (D-060).
 - `Run.status()`: one pass over `stepStates` per R-7 / state-machine §3: all `succeeded` → `SUCCEEDED`; else none `pending` or `in_progress` → `FAILED`; else `RUNNING`. O(V) per read, fine at NFR-9 sizes and nothing to keep in step (compare D-054's trade-off). Derived, never stored (D-004).
 - `CompletionOutcome` gains `List<String> blockedStepIds` (unmodifiable, walk order, empty unless T4 blocked something). Domain-only data for the service's log lines; `CompletionResponse.from` ignores it.
-- `RunService.complete`: the log function returns the step's own line, then one `pending → blocked` line per `blockedStepIds` entry, all inside the same `changeRun` (D-061). Field values for those lines need decision D-062 (below); `TransitionLog` changes only as that decision says.
+- `RunService.complete`: the log function returns the step's own line, then one `pending → blocked` line per `blockedStepIds` entry, all inside the same `changeRun` (D-061). Per D-062 option A, those lines carry the blocked step's own values: an empty `workerId=` and `attemptNumber=0`.
 
 ## Phase 1: Run status derived from step statuses (R-7, I-8)
 **Changes**
@@ -84,11 +84,11 @@ All behaviour lives in the `Run` aggregate (design §2, §5 "Complete"); the ser
 - [ ] A late success into a blocked diamond dependent neither throws nor half-applies.
 
 ## Phase 3: Log lines for blocked steps (NFR-14, D-061, D-062)
-Starts only after the human approves D-062. This phase adds the D-062 entry to `docs/decisions.md` and updates every doc it lists under **Affects** in the same commit, as slice 04 did with D-061.
+D-062 option A was approved on 2026-12-15. This phase adds the D-062 entry to `docs/decisions.md` and updates every doc it lists under **Affects** in the same commit, as slice 04 did with D-061.
 
 **Changes**
-- `application/RunService.java`: `complete`'s log function emits the step's line, then one `TransitionLog.stepTransition(runId, blockedId, <D-062 workerId>, <D-062 attemptNumber>, PENDING, BLOCKED)` per `blockedStepIds` entry, in walk order.
-- `application/TransitionLog.java`: only if D-062 needs it (with the recommended option: a `null` workerId is written as an empty value, `workerId=`).
+- `application/RunService.java`: `complete`'s log function emits the step's line, then one `TransitionLog.stepTransition(runId, blockedId, null, 0, PENDING, BLOCKED)` per `blockedStepIds` entry, in walk order.
+- `application/TransitionLog.java`: only if D-062 needs it (option A: a `null` workerId is written as an empty value, `workerId=`).
 - Docs per D-062 **Affects**.
 
 **Tests first**
@@ -117,7 +117,7 @@ No production code expected; if a test fails, stop and report.
 - [ ] `CompleteApiTest` T-71 still says `running` (step `a` still in progress there).
 
 ## Decisions needed or made
-- **D-062 (proposed): fields of a `pending → blocked` log line.** NFR-14 requires `workerId` and `attemptNumber` on every line, but a blocked step was never claimed (`lastWorkerId` `null`, `attemptCount` 0), and `TransitionLog.escape(null)` throws.
+- **D-062 (approved by the human 2026-12-15: option A): fields of a `pending → blocked` log line.** NFR-14 requires `workerId` and `attemptNumber` on every line, but a blocked step was never claimed (`lastWorkerId` `null`, `attemptCount` 0), and `TransitionLog.escape(null)` throws.
   - **Recommended (A):** the line describes the blocked step itself, like every other line does: `attemptNumber=0` (its `attemptCount`, I-6) and an empty `workerId=` (its `lastWorkerId` is `null`). Empty is unambiguous because a real `workerId` can never be blank. The cause is the `in_progress → failed` line written just before, under the same lock (D-061). Trade-off: a reader must look one line up for the cause. In production: the audit table (design §8.3) can carry a `caused_by_step_id` column.
   - Alternative (B): `workerId` of the worker whose final failure caused the block, `attemptNumber=0`. Names an actor, but mixes another step's worker into this step's line, and it does not match the step's summary.
   - Alternative (C): A or B plus a new `causeStepId=` field on T5 lines. Clearest, but adds a field NFR-14 does not ask for.
