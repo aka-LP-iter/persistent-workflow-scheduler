@@ -5,8 +5,9 @@ import com.kjhaveri.scheduler.domain.StepStatus;
 import java.util.Locale;
 
 /**
- * Builds the {@code step_transition} log line (NFR-14, design §7). Client values are escaped so that
- * one transition is always one line, and a value cannot fake another field or line (D-045).
+ * Builds the {@code step_transition} log line (NFR-14, design §7). Line breaks and other control characters
+ * in client values are escaped, so one transition is always one line and a value cannot fake another line (D-045).
+ * Spaces and {@code =} are not escaped, so a value such as {@code w from=failed} can still look like an extra field.
  */
 final class TransitionLog {
 

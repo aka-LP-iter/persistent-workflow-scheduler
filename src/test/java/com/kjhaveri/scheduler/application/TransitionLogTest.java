@@ -30,7 +30,7 @@ class TransitionLogTest {
     }
 
     @Test
-    @DisplayName("D-045 a backslash is doubled, so an escaped value cannot be faked")
+    @DisplayName("D-045 a backslash is doubled, so a literal backslash-n cannot pass for an escaped line break")
     void backslashEscaped() {
         String line = TransitionLog.stepTransition(
                 "run-1", "a", "w\\n", 1, StepStatus.PENDING, StepStatus.IN_PROGRESS);
