@@ -177,7 +177,7 @@ Format:
 - Affects: spec.md §2.1 and §4.1, test-plan.md T-16, slices.md (01-register, 07-readme)
 
 ## D-027: Framework-level errors use the standard error body
-- Status: Active
+- Status: Superseded by D-069
 - Made in: 00-skeleton
 - Context: NFR-11 says every error uses one body shape, but spec §4.2 had no codes for an unknown path, a wrong HTTP method, an unsupported content type or an unexpected server error. Without a mapping, Spring returns its own body for these.
 - Decision: Add `ENDPOINT_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405, with an `Allow` header), `UNSUPPORTED_MEDIA_TYPE` (415) and `INTERNAL_ERROR` (500). The 500 has a generic message, and the stack trace is logged, never returned. Two exceptions: other Spring MVC exceptions that carry their own 4xx status keep that status and Spring's default body, so a client error is never reported as a 500. Errors raised outside Spring MVC, such as in a servlet filter, go to Boot's `/error` with Spring's body. The current API can't trigger either case (D-020: JSON bodies, string path variables). The standard body covers every code in the status table.
@@ -528,3 +528,53 @@ Format:
 - Trade-off: For one claim with a large `maxCount`, a run that was busy for a moment can watch another run take several turns. It gets its turn at the next claim.
 - In production: `FOR UPDATE SKIP LOCKED` behaves the same way: a row locked when the query runs is skipped for that query only (design §8.1).
 - Affects: spec.md NFR-22 and NFR-23, design.md §4 and §5, test-plan.md T-97, tradeoffs.md
+
+## D-067: The 1 MB body limit is checked while Spring MVC reads the body, with its own code
+- Status: Active
+- Made in: 06-hardening (plan)
+- Context: NFR-7 and D-039 limit a request body to 1 MB and say an oversized one gets 400, but nothing enforced it (GitHub issue #2). A servlet filter would raise its error outside `GlobalErrorHandler`, so the answer would not be the standard body.
+- Decision: `api/RequestBodyLimit` (a `RequestBodyAdvice`) rejects on `Content-Length` first, otherwise reads at most 1 MB + 1 byte, and throws `RequestBodyTooLargeException` before Jackson parses. Exactly 1,048,576 bytes is allowed. The answer is `400 BODY_TOO_LARGE` with the standard body: 400 rather than HTTP's 413, because D-039 and NFR-7 fix 400. It is a new code, not `MALFORMED_REQUEST`, because the body may be valid JSON.
+- Trade-off: A body over Tomcat's 2 MB `max-swallow-size` may see the connection closed before the client reads the 400.
+- In production: The gateway or load balancer enforces the size first; this check stays as the second line.
+- Affects: spec.md §4.2 and NFR-7, design.md §6, test-plan.md T-105, tradeoffs.md
+
+## D-068: Error messages never echo the request's path or method, and `unexpected_error` logs the method and escaped path
+- Status: Active
+- Made in: 06-hardening (plan; method added at review, S-3)
+- Context: `ENDPOINT_NOT_FOUND` echoed the request path, of any length, and `METHOD_NOT_ALLOWED` echoed the request method, so client input was reflected in responses. The `unexpected_error` log line had no request context (GitHub issue #3).
+- Decision: `ENDPOINT_NOT_FOUND` has the fixed message "No endpoint for this method and path", and `METHOD_NOT_ALLOWED` the fixed message "The method is not supported for this endpoint", on every path that answers them (`GlobalErrorHandler` and `/error`). No client value appears in a message, as D-046 does for definition messages. The log keeps the detail: `event=unexpected_error method=… path=…`, with control characters escaped (D-045) by `application/LogValues`, which `TransitionLog` shares.
+- Trade-off: The response gives no hint of which path or method was wrong; the client must compare with its own request. Rejected alternative: cap the echoed path at about 200 characters, which keeps the hint but still reflects client input.
+- In production: Structured JSON logs carry the same fields; a request id ties the response to the log line.
+- Affects: spec.md §4.2, design.md §6 and §7, test-plan.md T-110, tradeoffs.md
+
+## D-069: `/error` answers with the standard body, and the Spring MVC errors with no code are accounted for
+- Status: Active
+- Made in: 06-hardening (plan; multipart line added in implementation; forwarded 4xx rule written at close, review S-2)
+- Context: Supersedes D-027. D-027 let errors outside Spring MVC reach Boot's `/error` with Spring's body, and said the API could not trigger either of its exceptions. A probe showed `GET /error` is reachable directly, so that was wrong (GitHub issue #2).
+- Decision: D-027's codes stay: `ENDPOINT_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405, with `Allow`), `UNSUPPORTED_MEDIA_TYPE` (415), `INTERNAL_ERROR` (500, generic message, stack trace logged only). A client error is never reported as a 500. New:
+  - `api/ApiErrorController` replaces Boot's `BasicErrorController` and answers `/error` with the standard body and a fixed message (D-068). By forwarded status: none (a client called `/error` itself) or 404 → `ENDPOINT_NOT_FOUND`; 405 → `METHOD_NOT_ALLOWED`; 415 → `UNSUPPORTED_MEDIA_TYPE`; 501 and 505 → `400 REQUEST_REJECTED` (caused by the client, D-070); other 5xx → `INTERNAL_ERROR`; any other 4xx → `400 REQUEST_REJECTED`.
+  - New code `REQUEST_REJECTED` (400): the request was refused before it reached the API.
+  - Spring MVC exceptions that carry their own 4xx status are still rethrown by `GlobalErrorHandler`. Through the real container they are forwarded to `/error` and answered as above, so a 4xx other than 404, 405 and 415 becomes `400 REQUEST_REJECTED`. Under MockMvc, which does not forward, they keep their status with no body. None of them is reachable today (list below), so this is a second line of defence.
+  - `spring.servlet.multipart.enabled=false`: the API reads only JSON. With multipart on, a large multipart body got an empty `413` before our code ran; now it gets `415 UNSUPPORTED_MEDIA_TYPE`.
+  - Unreachable, each checked over `src/main` on 2026-12-15: `HttpMediaTypeNotAcceptableException` (Accept is ignored, D-047); `MissingPathVariableException` (every `@PathVariable` is in its pattern); `TypeMismatchException` and `ConversionNotSupportedException` (every path variable is a `String`, no other bound parameter); `MissingServletRequestParameterException`, `MissingServletRequestPartException`, `ServletRequestBindingException` (no `@RequestParam`, `@RequestPart`, `@RequestHeader`, `@CookieValue` or `@MatrixVariable`); `MethodArgumentNotValidException`, `HandlerMethodValidationException` (no `@Valid`, `@Validated` or constraints); `NoHandlerFoundException` (Spring raises `NoResourceFoundException`, mapped); `AsyncRequestTimeoutException` (no async handlers); `HttpMessageNotWritableException` (responses are records of strings and numbers); `ErrorResponseException` and `ResponseStatusException` (never thrown by our code); `MaxUploadSizeExceededException` (multipart parsing is off).
+- Trade-off: Through the container, an unexpected Spring 4xx such as 413 or 431 is reported as a plain 400, so the client loses the specific status. A new endpoint that adds a bound parameter or validation annotation makes one of the unreachable exceptions reachable, and must re-check this list.
+- In production: The gateway answers most malformed requests first; an OpenAPI document lists the codes.
+- Affects: spec.md §4.2 and NFR-11, design.md §6, test-plan.md T-04 and T-112, slices.md (00 tests, by reference), tradeoffs.md
+
+## D-070: Requests the container rejects before Spring runs get the standard body
+- Status: Active
+- Made in: 06-hardening (plan, option B chosen by the human; 501 and 505 added at review, M-1)
+- Context: Tomcat rejects some requests before Spring runs and answers with its own HTML page: an encoded `/`, `\` or NUL in the path, a request line or headers over 8 KB, an unknown HTTP version, an unknown `Transfer-Encoding` (GitHub issue #5). NFR-11 asks for one body shape for every error.
+- Decision: `api/ContainerErrorReportValve` replaces the host's `ErrorReportValve` and writes the standard body when nothing has been written yet: 400 → `REQUEST_REJECTED`; 404 → `ENDPOINT_NOT_FOUND`; 501 and 505 → `400 REQUEST_REJECTED`, because the client's request caused them and a client error is never a 500 (D-069); other 5xx → `500 INTERNAL_ERROR`. Any other status Tomcat raises itself keeps Tomcat's page; none was seen in the probes. It is installed by a host `LifecycleListener` on `BEFORE_START`, in `WebConfig`, because Boot adds its own `ErrorReportValve` from a context customizer after server customizers run: the listener removes any other `ErrorReportValve`, adds ours, and names our class as the host's error valve. Public API only, no reflection. The class is `public` because Tomcat creates it by name. Tomcat's own `JsonErrorReportValve` is not used: its JSON is not our body shape. Rejected option A: keep Tomcat's HTML 400 and record it as an exception.
+- Trade-off: One Tomcat-specific class, coupled to a container internal; moving to Jetty or Undertow means redoing it. The status-to-code rule now lives in two places (`ApiErrorController` and the valve), sharing the 501/505 rule and the messages.
+- In production: A gateway normalises or rejects such URLs with its own body either way.
+- Affects: spec.md §4.2 and NFR-11, design.md §6, test-plan.md T-111, tradeoffs.md
+
+## D-071: Counters are recorded by `RunService` after a change is applied, and are not exposed over HTTP
+- Status: Active
+- Made in: 06-hardening (plan, optional phase 10 kept by the human)
+- Context: NFR-16 (optional) asks for counters of claims, completions, retries, failures and blocked steps.
+- Decision: `application/RunMetrics` holds Micrometer counters `scheduler.claims` (steps claimed, not requests), `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`. `RunService` records them after `changeRun` returns in `claim`, `tryClaim` and `complete`, outside the run lock: counters are thread-safe and need no order, and a rejected change counts nothing. `/actuator/metrics` stays unexposed; only health is (NFR-15), so the HTTP surface does not grow.
+- Trade-off: The counters can only be read in-process (tests, a debugger) until a registry is exposed. `RunService` takes a `MeterRegistry`, so every hand-built `RunService` in tests passes a `SimpleMeterRegistry`.
+- In production: Expose them through a Prometheus registry behind the management port, and alert on the ratio of failed to claimed steps.
+- Affects: spec.md NFR-16, design.md §7, test-plan.md T-108, tradeoffs.md

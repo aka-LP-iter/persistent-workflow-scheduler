@@ -9,7 +9,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-01 | U | ArchUnit: `domain` imports nothing outside `java.*`; `api` does not access `persistence` | rule passes |
 | T-02 | A | `GET /actuator/health` | 200, status UP |
 | T-03 | A | Malformed JSON body to any POST endpoint | 400 `MALFORMED_REQUEST`, standard error body |
-| T-04 | A | Unknown path, wrong method, unsupported content type, unexpected exception (D-027) | 404 / 405 (+`Allow`) / 415 / 500 with codes `ENDPOINT_NOT_FOUND` / `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` / `INTERNAL_ERROR`, standard error body, no leaked exception message. Other Spring 4xx errors keep their status |
+| T-04 | A | Unknown path, wrong method, unsupported content type, unexpected exception (D-069) | 404 / 405 (+`Allow`) / 415 / 500 with codes `ENDPOINT_NOT_FOUND` / `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` / `INTERNAL_ERROR`, standard error body, no leaked exception message. Other Spring 4xx errors are rethrown: under MockMvc they keep their status; through the container `/error` answers them (T-112) |
 
 ## Slice 1: Register workflow definition (spec §2.1, §2.7, §4.1)
 | ID | Level | Case | Expected |
@@ -125,14 +125,14 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-102 | E | Spec §6 failure variant | validate-schema `failed`, persist-metadata and publish-event `blocked`, run `failed` |
 | T-103 | C | Stress: several runs, many worker threads claiming (within one run and from any run) and completing at random | every attempt completed at most once; invariants hold at the end; all runs reach a terminal status |
 | T-104 | U | Randomized: random valid DAGs and random results, check invariants I-1 to I-11 after every operation, and compare the ready set with the full scan (steps that are `pending` with all dependencies `succeeded`) | all hold; the ready set always equals the scan (D-054) |
-| T-105 | A | Body over 1 MB | 400 |
+| T-105 | A | Body over 1 MB, with and without `Content-Length`, on every body endpoint, through MockMvc and the real container; exactly 1 MB (D-067) | `400 BODY_TOO_LARGE`, standard body, nothing stored; exactly 1,048,576 bytes accepted |
 | T-106 | U | Captured logs for one claim and one completion; a `workerId` with a line break | one `step_transition` line each with all fields (NFR-14); still one line (D-045) |
 | T-107 | U | 1,000-step workflow: claim, complete, summary timings; a claim from any run with 1,000 ready runs | p99 under 50 ms (NFR-9), lenient threshold to avoid flakiness |
-| T-108 | A | (optional) Metrics after a claim and a completion | counters increased (NFR-16) |
+| T-108 | A | (optional) Metrics after a claim and a completion; a rejected completion; `GET /actuator/metrics` (D-071) | counters increased (NFR-16); a rejected change counts nothing; `/actuator/metrics` is 404 |
 | T-109 | U | Line coverage of the `domain` package, measured by the build during `./mvnw test` (GitHub issue #6) | at least 90% (NFR-19); below it the build fails |
-| T-110 | A | An unexpected exception; a request to an unknown path of several thousand characters (GitHub issue #3) | the `event=unexpected_error` line carries the request method and path, control characters escaped (D-045); the `ENDPOINT_NOT_FOUND` message never echoes more than a fixed length of the path |
-| T-111 | A | `GET /workflows/a%2Fb` and `GET /workflows/a%5Cb` through the real servlet container, not MockMvc (GitHub issue #5) | the standard error body with a code from spec §4.2, or, if the container rejects them before Spring runs, the exception recorded in a decision in D-027's terms and the test asserting that recorded behaviour |
-| T-112 | A | Every Spring MVC exception the finished API can raise without an `ErrorCode` (GitHub issue #2) | none returns Spring's default body: each is either mapped to the standard body or listed as unreachable in a decision (NFR-11, D-027) |
+| T-110 | A | An unexpected exception; a request to an unknown path of several thousand characters; an unknown method such as `FOO%` (GitHub issue #3, D-068) | the `event=unexpected_error` line carries the request method and path, control characters escaped (D-045); the `ENDPOINT_NOT_FOUND` and `METHOD_NOT_ALLOWED` messages are fixed and never echo the path or method |
+| T-111 | A | Through the real servlet container, not MockMvc: `GET /workflows/a%2Fb`, `a%5Cb`, `a%00b`, a request line over 8 KB, an unknown HTTP version (505), an unknown `Transfer-Encoding` (501) (GitHub issue #5, D-070) | the standard body: `400 REQUEST_REJECTED` for each, never a 500; the valve maps 404 → `ENDPOINT_NOT_FOUND` and other 5xx → `INTERNAL_ERROR` |
+| T-112 | A | Every Spring MVC exception the finished API can raise without an `ErrorCode`; `/error` called directly and forwarded with each status; a multipart body through the container (GitHub issue #2) | none returns Spring's default body: each is mapped to the standard body as in D-069 or listed there as unreachable (NFR-11); a multipart body gets `415 UNSUPPORTED_MEDIA_TYPE` |
 
 ## Slice 7: README
 No tests. Checklist in `docs/slices.md`.

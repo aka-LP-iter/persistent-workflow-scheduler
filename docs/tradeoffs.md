@@ -83,11 +83,15 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-045 Long ids rejected, log values escaped | One more error code | Structured JSON logs |
 | D-061 Log lines written under the run lock | The run lock is held a little longer while the line is written; only that run waits | Audit history in a `step_attempt` table or event log in the same transaction (design §8.3); async appender for operator logs |
 | D-062 Blocked-step log line describes the blocked step | A reader looks one line up for the failure that caused the block | A `caused_by_step_id` column in the audit table (design §8.3) |
+| D-071 Counters recorded after a change, not exposed over HTTP | Counters readable in-process only. Every hand-built `RunService` needs a `MeterRegistry` | Prometheus registry behind the management port |
 
 ## Errors
 | Decision | Trade-off | In production |
 |---|---|---|
 | D-008 One error body, specific codes | More codes to document and keep stable | Publish them in an OpenAPI document |
-| D-027 Framework errors use the same body | A few rare errors still use Spring's or Tomcat's own page | Cover them at the gateway |
+| D-069 `/error` answers with the standard body; unreachable Spring errors listed | Through the container an unexpected Spring 4xx (413, 431) becomes a plain 400. A new bound parameter or validation annotation must re-check D-069's list | The gateway answers most malformed requests first; codes published in OpenAPI |
+| D-070 Container rejections get the standard body | One Tomcat-specific valve; a container switch means redoing it. The status-to-code rule lives in two places | A gateway normalises or rejects such URLs first |
+| D-067 Body limit checked while reading, `400 BODY_TOO_LARGE` | 400, not HTTP's 413. A body over 2 MB may see the connection closed before the 400 is read | The gateway enforces the size first |
+| D-068 Messages never echo the path or method | No hint in the response of which path or method was wrong | Structured logs and a request id tie the response to the log line |
 | D-047 Always JSON, `Accept` ignored | A client that accepts only another format gets JSON, not a 406 | No change needed until a second format is added |
 | D-028, D-041 Separate code enums | Three enums instead of one | The domain works behind other transports unchanged |
