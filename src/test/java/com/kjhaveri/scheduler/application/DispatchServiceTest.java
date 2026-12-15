@@ -10,6 +10,7 @@ import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -203,7 +204,7 @@ class DispatchServiceTest {
         final List<String> tryClaimCalls = new ArrayList<>();
 
         TryClaimRecordingRunService(WorkflowService workflowService, RunRepository repository) {
-            super(workflowService, repository, new RunIdGenerator());
+            super(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
         }
 
         @Override
@@ -225,7 +226,7 @@ class DispatchServiceTest {
         private final Random random;
         private final WorkflowService workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
         private final RunService runService =
-                new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator());
+                new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator(), new SimpleMeterRegistry());
         private final DispatchService dispatchService = new DispatchService(runService);
         private final List<String> runIds = new ArrayList<>();
         private final List<DispatchedClaim> inProgress = new ArrayList<>();

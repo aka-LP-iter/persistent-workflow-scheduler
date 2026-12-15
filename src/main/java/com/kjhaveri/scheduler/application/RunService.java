@@ -12,6 +12,7 @@ import com.kjhaveri.scheduler.domain.RunStatus;
 import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.StepStatus;
 import com.kjhaveri.scheduler.domain.WorkflowDefinition;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -31,11 +32,14 @@ public class RunService {
     private final WorkflowService workflowService;
     private final RunRepository repository;
     private final RunIdGenerator runIds;
+    private final RunMetrics metrics;
 
-    RunService(WorkflowService workflowService, RunRepository repository, RunIdGenerator runIds) {
+    RunService(WorkflowService workflowService, RunRepository repository, RunIdGenerator runIds,
+               MeterRegistry meterRegistry) {
         this.workflowService = workflowService;
         this.repository = repository;
         this.runIds = runIds;
+        this.metrics = new RunMetrics(meterRegistry);
     }
 
     /** Idempotent by {@code (workflowName, requestId)} (D-006). The order of the checks is fixed by D-049. */
@@ -84,8 +88,10 @@ public class RunService {
         IdRules.checkWorkerId(workerId);
         Run.checkMaxCount(maxCount);
 
-        return changeRun(runId, LockMode.WAIT, run -> run.claim(workerId, maxCount),
-                claimed -> claimLogLines(runId, workerId, claimed)).orElseThrow();
+        List<ClaimedStep> claimed = changeRun(runId, LockMode.WAIT, run -> run.claim(workerId, maxCount),
+                steps -> claimLogLines(runId, workerId, steps)).orElseThrow();
+        metrics.claimed(claimed);
+        return claimed;
     }
 
     /**
@@ -96,8 +102,10 @@ public class RunService {
      * @return in claim order; empty when nothing is runnable or the run is busy
      */
     public List<ClaimedStep> tryClaim(String runId, String workerId, int maxCount) {
-        return changeRun(runId, LockMode.SKIP, run -> run.claim(workerId, maxCount),
-                claimed -> claimLogLines(runId, workerId, claimed)).orElse(List.of());
+        List<ClaimedStep> claimed = changeRun(runId, LockMode.SKIP, run -> run.claim(workerId, maxCount),
+                steps -> claimLogLines(runId, workerId, steps)).orElse(List.of());
+        metrics.claimed(claimed);
+        return claimed;
     }
 
     private static List<String> claimLogLines(String runId, String workerId, List<ClaimedStep> claimed) {
@@ -120,8 +128,11 @@ public class RunService {
         Run.checkAttemptNumber(attemptNumber);
         CompletionResult parsed = CompletionResult.parse(result);
 
-        return changeRun(runId, LockMode.WAIT, run -> run.complete(stepId, workerId, attemptNumber, parsed),
-                outcome -> completionLogLines(runId, workerId, attemptNumber, outcome)).orElseThrow();
+        CompletionOutcome outcome = changeRun(runId, LockMode.WAIT,
+                run -> run.complete(stepId, workerId, attemptNumber, parsed),
+                applied -> completionLogLines(runId, workerId, attemptNumber, applied)).orElseThrow();
+        metrics.completed(parsed, outcome);
+        return outcome;
     }
 
     private static List<String> completionLogLines(

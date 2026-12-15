@@ -1,4 +1,4 @@
-# Status: updated at close of slice 05b-claim-any-run
+# Status: updated at close of slice 06-hardening
 
 Rewritten at the close of every slice. Keep it to about one page.
 
@@ -11,9 +11,9 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 03 | claim | ✅ done | `slice-03` |
 | 04 | complete | ✅ done | `slice-04` |
 | 05 | blocking-run-status | ✅ done | `slice-05` |
-| 05b | claim-any-run | ✅ done (PR open, tag on merge) | `slice-05b` (on merge) |
-| 06 | hardening | ⏭ next | — |
-| 07 | readme | not started | — |
+| 05b | claim-any-run | ✅ done | `slice-05b` |
+| 06 | hardening | ✅ done (PR open, tag on merge) | `slice-06` (on merge) |
+| 07 | readme | ⏭ next | — |
 
 ## Pinned versions
 - Java: 21. Homebrew `openjdk@21` 21.0.13.1, not on the default PATH. Run `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
@@ -21,6 +21,8 @@ Rewritten at the close of every slice. Keep it to about one page.
 - Maven: 3.10.2 through the wrapper 3.3.4 (`only-script`, no jar committed)
 - ArchUnit: 1.5.1 (`archunit-junit5`)
 - Jackson: 3, the Boot 4 default. Annotations are still `com.fasterxml.jackson.annotation.*`.
+- JaCoCo: 0.8.16 (`jacoco.version`); `check` runs in `./mvnw test`, `domain` line coverage ≥ 90 % (measured 99.72 %). Report: `target/site/jacoco/index.html`.
+- Tomcat: 11.0.27 (through Boot). `ContainerErrorReportValve` depends on it (D-070).
 
 ## Codebase map
 Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
@@ -34,31 +36,32 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
   - Ports: `WorkflowDefinitionRepository`, `RunRepository` (`createIfAbsent`, `findById`, `findLock`, `save`, `runIds`).
   - Errors: `ErrorCode` (business codes), `DetailCode` (spec §4.1, only in `details`), `ErrorDetail`, `DomainException`.
 - `application/`:
-  - `WorkflowService`, `RunService` (`startRun`, `getSummary`, `claim`, `complete`, `runsWithRunnableSteps`, `tryClaim`; private `changeRun`, which saves and logs under the lock (D-061), and `withRunLock`, both with a wait or skip `LockMode`, D-063), `StartedRun`.
+  - `WorkflowService`, `RunService` (takes a `MeterRegistry`; `startRun`, `getSummary`, `claim`, `complete`, `runsWithRunnableSteps`, `tryClaim`; private `changeRun`, which saves and logs under the lock (D-061), and `withRunLock`, both with a wait or skip `LockMode`, D-063), `StartedRun`.
   - `DispatchService` (claim from any run: `lastServed` map, turn counter, passes; D-058, D-064 to D-066), `DispatchedStep`.
-  - `RunIdGenerator`, `TransitionLog` (both package-private; blocked lines per D-062).
+  - `RunIdGenerator`, `TransitionLog` (both package-private; blocked lines per D-062), `LogValues` (public escaping, shared with `api`), `RunMetrics` (counters, D-071).
 - `persistence/`: `InMemoryWorkflowDefinitionRepository`, `InMemoryRunRepository` (run and lock in one entry, D-057; stores runs by reference).
 - `api/`:
   - `WorkflowController`, `RegisterWorkflowRequest`, `WorkflowResponse`.
   - `RunController`, `StartRunRequest`, `StartRunResponse`, `RunSummaryResponse`, `ClaimRequest`, `ClaimedStepResponse`, `CompleteRequest`, `CompletionResponse`, `StatusNames`.
   - `DispatchController`, `DispatchedStepResponse` (reuses `ClaimRequest`).
-  - `ErrorResponse`, `ApiErrorCode` (HTTP-level codes), `GlobalErrorHandler` (the single status table).
-  - `JacksonConfig` (strict JSON), `WebConfig` (JSON whatever the `Accept` header says).
-- Tests (`src/test/java/...`), 529, all green:
+  - `ErrorResponse`, `ApiErrorCode` (HTTP-level codes, incl. `BODY_TOO_LARGE`, `REQUEST_REJECTED`), `GlobalErrorHandler` (the single status table, fixed messages).
+  - `RequestBodyLimit`, `RequestBodyTooLargeException` (1 MB, D-067), `ApiErrorController` (`/error`, D-069), `ContainerErrorReportValve` (Tomcat rejections, D-070).
+  - `JacksonConfig` (strict JSON), `WebConfig` (JSON whatever the `Accept` header says; installs the valve).
+- Tests (`src/test/java/...`), 805, all green:
   - `ArchitectureTest` (T-01, T-09, T-54)
-  - `domain/`: `DefinitionValidatorTest` (T-11 to T-23, T-26, T-27), `RunTest` (T-36), `IdRulesTest` (T-33, T-47), `RunClaimTest` (T-40 to T-45, T-50, T-52, T-53), `ClaimOrderTest` (T-41, T-50), `RunCompleteTest` (T-60 to T-70, T-74, T-75), `RunBlockingTest` (T-80 to T-83, T-85, T-88, T-90), `RunStatusTest` (T-84 to T-86), `RunCompleteAtomicityTest` (state-machine §5), `CompletionResultTest` (T-67), `StepStateTest`; helpers `ReadinessOracle` (I-1 to I-8, I-10, I-11), `TestWorkflows`
-  - `application/`: `ConcurrentStartRunTest` (T-35), `ConcurrentClaimTest` (T-49), `ConcurrentCompleteTest` (T-72), `ConcurrentDispatchTest` (T-94, T-98), `DispatchServiceTest` (T-91 to T-93, T-95 to T-97), `RunServiceClaimTest` (T-48), `RunServiceTryClaimTest` (T-94, T-95), `RunServiceCompleteTest` (T-70), `RunServiceLogTest` (T-76, T-81, T-88), `RunServiceLockTest`, `TransitionLogTest`; helpers `RecordingRunRepository`, `RunLockHolder`, `LogCapture`
+  - `domain/`: `DefinitionValidatorTest` (T-11 to T-23, T-26, T-27), `RunTest` (T-36), `IdRulesTest` (T-33, T-47), `RunClaimTest` (T-40 to T-45, T-50, T-52, T-53), `ClaimOrderTest` (T-41, T-50), `RunCompleteTest` (T-60 to T-70, T-74, T-75), `RunBlockingTest` (T-80 to T-83, T-85, T-88, T-90), `RunStatusTest` (T-84 to T-86), `RunCompleteAtomicityTest` (state-machine §5), `CompletionResultTest` (T-67), `StepStateTest`, `RunRandomizedTest` (T-104); helpers `ReadinessOracle` (public; I-1 to I-11), `TestWorkflows`
+  - `application/`: `ConcurrentStartRunTest` (T-35), `ConcurrentClaimTest` (T-49), `ConcurrentCompleteTest` (T-72), `ConcurrentDispatchTest` (T-94, T-98), `DispatchServiceTest` (T-91 to T-93, T-95 to T-97), `RunServiceClaimTest` (T-48), `RunServiceTryClaimTest` (T-94, T-95), `RunServiceCompleteTest` (T-70), `RunServiceLogTest` (T-76, T-81, T-88, T-106), `RunServiceLockTest`, `TransitionLogTest`, `ConcurrentStressTest` (T-103), `PerformanceSanityTest` (T-107), `RunMetricsTest` (T-108); helpers `RecordingRunRepository`, `RunLockHolder`, `LogCapture`
   - `persistence/`: `InMemoryRunRepositoryTest` (T-48, `runIds`)
-  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37, T-84, T-85, T-89), `RunIdSequenceTest` (T-30, T-38), `ClaimApiTest` (T-46 to T-48, T-51, T-87), `CompleteApiTest` (T-64 to T-71, T-73), `DispatchApiTest` (T-91, T-95, T-96), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
+  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04, T-110), `AcceptanceScenarioTest` (T-100 to T-102), `BodySizeLimitTest` (T-105), `ContainerErrorTest` (T-105, T-111, T-112; real Tomcat), `ContainerErrorReportValveTest` (T-111), `FrameworkGapTest` (T-112), `MetricsTest` (T-108), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37, T-84, T-85, T-89), `RunIdSequenceTest` (T-30, T-38), `ClaimApiTest` (T-46 to T-48, T-51, T-87), `CompleteApiTest` (T-64 to T-71, T-73), `DispatchApiTest` (T-91, T-95, T-96), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
 - Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`, `POST /claims`, `POST /runs/{runId}/steps/{stepId}/completions`.
 
 ## Known gaps and deferred work
-- Runs now finish: a final failure blocks its dependents transitively, and run status is `succeeded` or `failed` once nothing can progress.
-- Workers can claim from any run (`POST /claims`). Turn order is exact only between claims that do not overlap, and a run busy at listing or trying sits out that claim (D-065, D-066). Listing looks at every run ever started (D-063); slice 06 should time it.
-- Out-of-scope items are listed in spec §7.
-- Tracked as GitHub issues labelled `deferred`, all slice 06: body size limit (NFR-7) with a standard-body error, and the D-027 gaps (#2); request context in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND` (#3); an encoded `/` or `\` in a URL gets Tomcat's HTML page (#5); measure line coverage of `domain`, NFR-19 (#6).
+- State is in memory only (D-002); no leases or timeouts (D-018). Both are for the README's production section (design §8).
+- `GET /workflows/a;b` answers as for `a` (Spring strips matrix parameters): GitHub issue labelled `deferred`; slice 07 states it in the README.
+- Slice 06 review should-fix S-2 was settled in D-069's text; nits N-1 to N-7 are listed on the slice 06 pull request.
 - Slice 07: the README must state that the assessment's claim order rule is per run (slice 05b review N-4; GitHub issue labelled `deferred`).
-- Slice 05b review nit N-3 (a local variable name) is listed on its pull request; N-1, N-2, N-4 and N-5 were handled at close.
+- Listing for a claim from any run grows with runs ever started (D-063): 10,000 finished runs make it about 3 to 4 times slower (T-107, still well under NFR-9). Recorded, not tuned.
+- Out-of-scope items are listed in spec §7.
 
 ## Next step
-After the slice 05b PR is merged and tagged, start slice 06 in a fresh Claude Code session: `/research-slice 06-hardening`. Read `docs/features/05b-claim-any-run/handoff.md` first.
+After the slice 06 PR is merged and tagged, start slice 07 in a fresh Claude Code session: `/research-slice 07-readme`. Read `docs/features/06-hardening/handoff.md` first.

@@ -10,7 +10,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Goal:** a buildable Spring Boot project with the agreed structure and guard rails, so later slices only add behaviour.
 - **Delivers:** Maven wrapper project (Java 21, latest stable Spring Boot, pinned in STATUS.md), packages from AGENTS.md, `ErrorCode` + `DomainException` + `GlobalErrorHandler` with the standard error body, Actuator health, ArchUnit rules, JUnit 5 + AssertJ, `.gitignore` already present.
 - **Read:** spec §2 (error body), §2.6, §4.2 (`MALFORMED_REQUEST`), NFR-11, NFR-17, NFR-21; design §1, §6.
-- **Tests:** T-01 to T-04 (T-04 added by D-027).
+- **Tests:** T-01 to T-04 (T-04 added by D-027, now superseded by D-069).
 - **Not doing:** any workflow behaviour.
 - **Check before starting:** `java -version` shows 21 or later on the Mac.
 
@@ -53,10 +53,10 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Why here and why 05b:** a run's readiness changes on claim, complete and blocking, so dispatch is built once all three exist. The number keeps the open issues and handoffs that name slice 06 correct (D-058).
 
 ## 06-hardening: Acceptance tests and hardening
-- **Delivers:** golden scenario tests, stress and randomized invariant tests, body size limit, logging check, performance sanity check, optional metrics.
-- **Read:** spec §2.8, §6, NFR-1 to NFR-16, NFR-22, NFR-23; state-machine §4; design §5, §7; decisions D-054, D-056, D-058.
-- **Tests:** T-100 to T-108.
-- **Not doing:** new behaviour. Bugs found here are fixed with a regression test and noted in the handoff.
+- **Delivers:** golden scenario tests, stress and randomized invariant tests, body size limit, logging check, performance sanity check, optional metrics. Also the four `deferred` GitHub issues that name this slice (scope ruling at research, 2026-12-15): line coverage of `domain` measured with a build check (NFR-19, #6); request method and path in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND` (#3); the standard error body for an encoded `/` or `\` in a URL, or the exception recorded in D-027's terms (#5); the body-limit error in the standard body, and a re-check that the finished API can't trigger the D-027 gaps (#2).
+- **Read:** spec §2.8, §4.2, §6, NFR-1 to NFR-19, NFR-22, NFR-23; state-machine §4; design §5, §6, §7; decisions D-027, D-039, D-041, D-045, D-054, D-056, D-058; GitHub issues #2, #3, #5, #6.
+- **Tests:** T-100 to T-112.
+- **Not doing:** new behaviour, except the error-handling changes from issues #2, #3 and #5, each made through a decision entry. Bugs found here are fixed with a regression test and noted in the handoff.
 
 ## 07-readme: README and design write-up
 - **Delivers:** README with: how to run and test, API examples (curl), in-memory storage choice and why, every assumption (link decisions), trade-offs, and the production evolution summary (design §8).

@@ -197,10 +197,12 @@ How problems are reported (D-031, D-046):
 | `WORKER_MISMATCH` | 409 | completing with a different `workerId` |
 | `ATTEMPT_MISMATCH` | 409 | completing with a different `attemptNumber` |
 | `MALFORMED_REQUEST` | 400 | body is not valid JSON, has wrong types, has a repeated field (D-048), or has an unknown field in `POST /workflows` (D-038). Values are never converted between types (D-030) |
-| `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path (D-027) |
-| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set (D-027) |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json` (D-027) |
-| `INTERNAL_ERROR` | 500 | unexpected server error; generic message, details only in the log (D-027) |
+| `BODY_TOO_LARGE` | 400 | request body over 1 MB (NFR-7, D-067) |
+| `ENDPOINT_NOT_FOUND` | 404 | no endpoint for this path, or `/error` called directly; fixed message, the path is never echoed (D-068, D-069) |
+| `METHOD_NOT_ALLOWED` | 405 | HTTP method not supported for this path; `Allow` header set; fixed message, the method is never echoed (D-068, D-069) |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | request body is not `application/json`, multipart included (D-069) |
+| `REQUEST_REJECTED` | 400 | the request was refused before it reached the API: rejected by the servlet container (encoded `/`, `\` or NUL in the path, request line or headers over 8 KB, unknown HTTP version or `Transfer-Encoding`), or another Spring 4xx forwarded to `/error` (D-069, D-070) |
+| `INTERNAL_ERROR` | 500 | unexpected server error; generic message, details only in the log (D-069) |
 
 ## 5. Non-functional requirements
 **Consistency and concurrency**
@@ -212,7 +214,7 @@ How problems are reported (D-031, D-046):
 **Limits** (D-039; exceeding them returns 400)
 - NFR-5: At most 1,000 steps per workflow and 1,000 distinct dependencies per step (D-031).
 - NFR-6: IDs and names up to 128 characters. Entries in `dependencies` are not length-checked (D-031).
-- NFR-7: Request body up to 1 MB.
+- NFR-7: Request body up to 1 MB (1,048,576 bytes). A larger one gets `400 BODY_TOO_LARGE`, checked before the JSON is parsed (D-067).
 
 **Performance** (sanity targets on one local instance)
 - NFR-8: Definition validation, including cycle detection, is O(steps + dependencies).
@@ -226,14 +228,14 @@ How problems are reported (D-031, D-046):
 - NFR-10: None. State is in memory and lost on restart (D-002). README states this and the PostgreSQL path.
 
 **API behaviour**
-- NFR-11: One error body shape for every error. This covers every code in sections 2 and 4. Spring MVC errors that have no code keep their own status and Spring's body. See D-027.
+- NFR-11: One error body shape for every error. This covers every code in sections 2 and 4, errors answered by `/error` (D-069), and requests the servlet container rejects before Spring runs (D-070). Spring MVC errors with no code are either answered through `/error` with the standard body or listed as unreachable in D-069.
 - NFR-12: Status codes as in sections 2 and 4.
 - NFR-13: Deterministic responses: summary steps sorted by `stepId`, claims in priority order, sequential run ids.
 
 **Observability**
 - NFR-14: One structured log line per state change, with `runId`, `stepId`, `workerId`, `attemptNumber`, old status, new status, in the order the changes were applied to the run (D-061). A step blocked by T5 was never claimed, so its line has an empty `workerId` and `attemptNumber` 0, and follows the failure line that caused it (D-062). Control characters in client values are escaped (D-045).
 - NFR-15: `/actuator/health`.
-- NFR-16 (optional, cut first): Micrometer counters for claims, completions, retries, failures, blocked steps.
+- NFR-16 (optional, cut first): Micrometer counters for claims, completions, retries, failures, blocked steps. Recorded in-process only; `/actuator/metrics` is not exposed (D-071).
 
 **Maintainability and testability**
 - NFR-17: `domain` has no Spring imports; storage behind `RunRepository` and `WorkflowDefinitionRepository`.

@@ -4,6 +4,7 @@ import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,7 @@ class RunServiceLockTest {
         WorkflowService workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
         workflowService.register(new WorkflowDefinitionDraft(WORKFLOW,
                 List.of(new StepDefinitionDraft("a", 1, 1, List.of()))));
-        runService = new RunService(workflowService, repository, new RunIdGenerator());
+        runService = new RunService(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
         runId = runService.startRun(WORKFLOW, REQUEST_ID).runId();
     }
 

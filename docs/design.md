@@ -107,18 +107,22 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 - `domain/ErrorCode` holds top-level business codes only. HTTP-level codes such as `METHOD_NOT_ALLOWED` are in `api/ApiErrorCode` (D-041). Validation problem codes (spec §4.1) are a separate `DetailCode` enum, because they never appear at the top level and have no HTTP status (D-028).
 - `GlobalErrorHandler` (`@RestControllerAdvice`) maps both enums to an HTTP status through a single table, which a test keeps complete. It also maps:
   - JSON parsing errors → `MALFORMED_REQUEST`
-  - Spring's 404, 405 and 415 → `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`
-  - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-027)
+  - a body over 1 MB → `400 BODY_TOO_LARGE`, raised by `RequestBodyLimit` (a `RequestBodyAdvice`) before Jackson parses (D-067)
+  - Spring's 404, 405 and 415 → `ENDPOINT_NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, with fixed messages that never echo the path or method (D-068)
+  - anything unexpected → `500 INTERNAL_ERROR`, with the stack trace logged only (D-069)
 
-  Other Spring MVC exceptions that carry their own 4xx status are rethrown, so they keep that status.
+  Other Spring MVC exceptions that carry their own 4xx status are rethrown. Through the real container they are forwarded to `/error`.
+- `ApiErrorController` answers `/error` (replacing Boot's `BasicErrorController`) with the standard body, mapping the forwarded status: none or 404 → `ENDPOINT_NOT_FOUND`, 405 → `METHOD_NOT_ALLOWED`, 415 → `UNSUPPORTED_MEDIA_TYPE`, 501 and 505 → `400 REQUEST_REJECTED` (caused by the client), other 5xx → `INTERNAL_ERROR`, any other 4xx → `400 REQUEST_REJECTED`. D-069 lists the Spring MVC exceptions the API cannot raise, with reasons. Multipart parsing is off, so a multipart body gets 415.
+- `ContainerErrorReportValve` replaces Tomcat's HTML error page for requests the container rejects before Spring runs (400, 404, 5xx; 501 and 505 become `400 REQUEST_REJECTED`). `WebConfig` installs it from a host `LifecycleListener` on `BEFORE_START`, after Boot has added its own valve (D-070). It is the one Tomcat-specific class.
 - Jackson is configured to reject wrong JSON types instead of converting them (D-030). Unknown fields are rejected by default, and the run endpoints' request types opt out with `@JsonIgnoreProperties(ignoreUnknown = true)` (D-038). Repeated fields are rejected everywhere (D-048).
 - The `Accept` header is ignored, except by Actuator, and every response is JSON, so an error body can always be written (D-047).
 - Controllers never build error responses themselves.
 
 ## 7. Observability
 - NFR-14: one structured log line per step transition from the application layer, using SLF4J with key-value fields: `event=step_transition runId=… stepId=… workerId=… attemptNumber=… from=… to=…`. The lines of one run are written under its lock, in the order its changes were applied (D-061). A T5 line (`from=pending to=blocked`) has `workerId=` empty and `attemptNumber=0`, and comes right after the `in_progress → failed` line that caused it, in walk order (D-062).
+- An unexpected exception is logged as `event=unexpected_error method=… path=…` with the stack trace; the path is escaped by `application/LogValues`, shared with `TransitionLog` (D-045, D-068).
 - NFR-15: Spring Actuator health endpoint.
-- NFR-16 (optional): Micrometer counters `scheduler.claims`, `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`.
+- NFR-16 (optional): Micrometer counters `scheduler.claims` (steps, not requests), `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`, held by `application/RunMetrics`. `RunService` records them after `changeRun` returns, outside the run lock, so a rejected change counts nothing. `/actuator/metrics` is not exposed (D-071).
 
 ## 8. Production evolution (answers to the follow-up questions)
 ### 8.1 Safe claiming across multiple app instances
