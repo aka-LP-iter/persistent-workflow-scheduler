@@ -10,16 +10,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The full scan that the ready set replaces (design §5, D-054), and the state-machine invariants a run
- * must keep after every operation. Kept independent of {@link Run}'s own bookkeeping so it can check it.
- * Reused by the randomized test T-104 in slice 06.
+ * must keep after every operation (I-1 to I-11). Kept independent of {@link Run}'s own bookkeeping so it can
+ * check it. Public so the {@code application} tests (T-103) can use it; it is test code only.
  */
-final class ReadinessOracle {
+public final class ReadinessOracle {
 
     private ReadinessOracle() {
     }
 
     /** Steps that are pending and whose dependencies have all succeeded, in claim order (R-1, R-3). */
-    static List<String> runnableStepIds(Run run, WorkflowDefinition definition) {
+    public static List<String> runnableStepIds(Run run, WorkflowDefinition definition) {
         Map<String, StepStatus> statuses = statuses(run);
         return definition.steps().stream()
                 .filter(step -> statuses.get(step.stepId()) == StepStatus.PENDING)
@@ -32,7 +32,7 @@ final class ReadinessOracle {
     }
 
     /** I-1 to I-8, I-10 and I-11 (state-machine §4). */
-    static void assertInvariants(Run run, WorkflowDefinition definition) {
+    public static void assertInvariants(Run run, WorkflowDefinition definition) {
         Map<String, RunSummary.Step> steps = run.summary().steps().stream()
                 .collect(Collectors.toMap(RunSummary.Step::stepId, Function.identity()));
         Map<String, StepStatus> statuses = statuses(run);
@@ -71,6 +71,20 @@ final class ReadinessOracle {
         assertThat(run.summary().runStatus()).as("I-8 summary").isEqualTo(expectedRunStatus);
         assertThat(run.readyStepIds()).as("I-10 ready set").isEqualTo(runnableStepIds(run, definition));
         assertThat(run.hasRunnableSteps()).isEqualTo(!run.readyStepIds().isEmpty());
+    }
+
+    /**
+     * I-9: the run still has its starting identity and exactly the definition's steps. The snapshot itself is an
+     * immutable record built only by the validator (D-042), so the step set is what could drift.
+     */
+    public static void assertSnapshotUnchanged(Run run, WorkflowDefinition definition, String runId, String requestId) {
+        RunSummary summary = run.summary();
+        assertThat(run.runId()).as("I-9 runId").isEqualTo(runId);
+        assertThat(run.requestId()).as("I-9 requestId").isEqualTo(requestId);
+        assertThat(run.workflowName()).as("I-9 workflowName").isEqualTo(definition.workflowName());
+        assertThat(summary.workflowName()).as("I-9 summary workflowName").isEqualTo(definition.workflowName());
+        assertThat(summary.steps()).extracting(RunSummary.Step::stepId).as("I-9 step set")
+                .containsExactlyElementsOf(definition.steps().stream().map(StepDefinition::stepId).sorted().toList());
     }
 
     /** State-machine §3, worked out from the step statuses alone. */

@@ -6,12 +6,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-100, T-101, T-102 (pass on the existing code, as expected for acceptance tests)
 - [x] Code written (none expected, none written)
 - [x] `./mvnw test` green (532 tests)
-- [ ] Committed: `<hash>`
+- [x] Committed: `4363262`
 
 ## Phase 2: Randomized invariant test
-- [ ] `ReadinessOracle` public, I-9 added
-- [ ] Tests written: T-104
-- [ ] `./mvnw test` green
+- [x] `ReadinessOracle` public, I-9 added (`assertSnapshotUnchanged`)
+- [x] Tests written: T-104 (200 seeds plus one test that both endings are reached). Checked by mutation: dropping the retry's ready-set add fails 181 seeds on I-10
+- [x] `./mvnw test` green (733 tests)
 - [ ] Committed: `<hash>`
 
 ## Phase 3: Stress test and captured logs
