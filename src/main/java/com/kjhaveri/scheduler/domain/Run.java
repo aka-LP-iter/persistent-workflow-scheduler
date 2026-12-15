@@ -1,7 +1,9 @@
 package com.kjhaveri.scheduler.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +89,8 @@ public final class Run {
     }
 
     /**
-     * Records the result of the attempt a worker claimed (spec §2.4): T2, T3 or T4 (state-machine §2).
+     * Records the result of the attempt a worker claimed (spec §2.4): T2, T3, or T4 with its T5 cascade
+     * (state-machine §2).
      * Runs the input checks and then D-017 checks 3 to 6 before changing anything, so it applies
      * everything or nothing (state-machine §5).
      */
@@ -110,11 +113,13 @@ public final class Run {
             throw new DomainException(ErrorCode.ATTEMPT_MISMATCH, "attemptNumber is not the step's current attempt");
         }
 
+        List<String> blockedStepIds = List.of();
         if (result == CompletionResult.SUCCESS) {
             state.succeed();
             for (String dependentId : dependentsByStepId.get(stepId)) {
                 StepState dependent = stepStates.get(dependentId);
-                if (dependent.dependencySucceeded() == 0) {
+                // A blocked dependent keeps its count (I-11) but is never ready.
+                if (dependent.dependencySucceeded() == 0 && dependent.status() == StepStatus.PENDING) {
                     readySet.add(dependent.definition());
                 }
             }
@@ -123,10 +128,10 @@ public final class Run {
             readySet.add(state.definition());
         } else {
             state.fail();
-            // T5 (block dependents) goes here in slice 05.
+            blockedStepIds = blockDependents(stepId);
         }
         version++;
-        return new CompletionOutcome(stepId, state.status(), state.attemptCount(), status());
+        return new CompletionOutcome(stepId, state.status(), state.attemptCount(), status(), blockedStepIds);
     }
 
     /** Whether a claim would return anything (D-054). */
@@ -172,6 +177,33 @@ public final class Run {
                 .map(entry -> summaryOf(entry.getKey(), entry.getValue()))
                 .toList();
         return new RunSummary(runId, workflowName(), status(), steps);
+    }
+
+    /**
+     * T5: blocks every pending step that depends on {@code failedStepId}, directly or transitively (R-2, D-016),
+     * breadth first. A step already blocked was blocked with its dependents by an earlier failure, so the walk
+     * stops there. Any other status is impossible: an in_progress or finished step's dependencies all succeeded.
+     *
+     * @return the blocked step ids, in walk order
+     */
+    private List<String> blockDependents(String failedStepId) {
+        List<String> blocked = new ArrayList<>();
+        Deque<String> toVisit = new ArrayDeque<>(dependentsByStepId.get(failedStepId));
+        while (!toVisit.isEmpty()) {
+            String dependentId = toVisit.poll();
+            StepState dependent = stepStates.get(dependentId);
+            if (dependent.status() == StepStatus.BLOCKED) {
+                continue;
+            }
+            // Asserted, not handled (D-054): a dependent of an unsucceeded step has an unmet dependency.
+            if (readySet.contains(dependent.definition())) {
+                throw new IllegalStateException("Step " + dependentId + " is ready but depends on a failed step");
+            }
+            dependent.block();
+            blocked.add(dependentId);
+            toVisit.addAll(dependentsByStepId.get(dependentId));
+        }
+        return Collections.unmodifiableList(blocked);
     }
 
     /** For tests in this package: the ready set's step ids, in claim order. */

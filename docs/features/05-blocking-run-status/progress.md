@@ -6,13 +6,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-84 (U), T-85 (U, single step), T-86, I-8 in `ReadinessOracle`, T-63 updated
 - [x] Code written
 - [x] `./mvnw test` green
-- [x] Committed: `<hash>`
+- [x] Committed: `21348f3`
 
 ## Phase 2: T5 blocking cascade and the late-success fix
-- [ ] Tests written: T-80, T-81, T-82 (with late success, issue #13), T-83, T-85 (U, blocked), T-88, T-90, `StepStateTest` guards, I-5 in `ReadinessOracle`, T-62 updated
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-80, T-81, T-82 (with late success, issue #13), T-83, T-85 (U, blocked), T-88, T-90, `StepStateTest` guards, I-5 in `ReadinessOracle`, T-62 updated
+- [x] Code written
+- [x] `./mvnw test` green
+- [x] Committed: `<hash>`
 
 ## Phase 3: Log lines for blocked steps (D-062 option A, approved)
 - [ ] D-062 added to `decisions.md`, Affects docs updated

@@ -31,7 +31,7 @@ final class ReadinessOracle {
                 .toList();
     }
 
-    /** I-1 to I-4, I-6 to I-8, I-10 and I-11 (state-machine §4). */
+    /** I-1 to I-8, I-10 and I-11 (state-machine §4). */
     static void assertInvariants(Run run, WorkflowDefinition definition) {
         Map<String, RunSummary.Step> steps = run.summary().steps().stream()
                 .collect(Collectors.toMap(RunSummary.Step::stepId, Function.identity()));
@@ -52,6 +52,11 @@ final class ReadinessOracle {
             if (state.status() == StepStatus.IN_PROGRESS || state.status() == StepStatus.SUCCEEDED) {
                 assertThat(step.dependencies()).as("I-4 %s", id)
                         .allMatch(dependency -> statuses.get(dependency) == StepStatus.SUCCEEDED);
+            }
+            if (step.dependencies().stream().anyMatch(
+                    dependency -> statuses.get(dependency) == StepStatus.FAILED
+                            || statuses.get(dependency) == StepStatus.BLOCKED)) {
+                assertThat(state.status()).as("I-5 %s", id).isEqualTo(StepStatus.BLOCKED);
             }
             if (state.status() == StepStatus.BLOCKED) {
                 assertThat(state.attemptCount()).as("I-6 %s", id).isZero();
