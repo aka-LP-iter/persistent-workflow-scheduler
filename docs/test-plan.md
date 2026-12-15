@@ -114,7 +114,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-94 | C | One run's lock held by another thread; another run drained between being listed and being claimed | both are passed over without waiting, and the claim takes from the next run (NFR-2) |
 | T-95 | A | No run has a runnable step; no runs at all | 200 `[]` |
 | T-96 | A | Blank `workerId`; 129 characters; `maxCount` missing, 0, -1; a body with a `runId` | same codes as T-46 and T-47; the `runId` is ignored (D-038) |
-| T-97 | U | Randomized, one thread: several runs, random claims from any run and completions | whenever some run has a runnable step, a claim from any run returns at least one step (NFR-22); while a ready run waits, no other run gets two turns (NFR-23). One thread, because the guarantee is for claims that do not overlap (D-065) |
+| T-97 | U | Randomized, one thread: several runs, random claims from any run and completions | whenever some run has a runnable step, a claim from any run returns at least one step (NFR-22); while a ready run waits, no other run gets two turns (NFR-23). One thread, because the guarantee is for claims that do not overlap (D-065) and no run is ever busy, so the busy-run exception (D-066) never applies |
 | T-98 | C | Threads mixing claims from any run, claims within one run and completions across several runs | no step claimed twice; workers that loop until nothing is left finish every run. Turn order is not checked, because claims overlap (D-065) |
 
 ## Slice 6: Acceptance and hardening

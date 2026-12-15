@@ -78,3 +78,9 @@ None.
 ### Design rules (AGENTS.md)
 - No Spring in `domain` (only `java.util.List` added to `RunRepository`). Controller has no logic. Dispatch → Run only (D-056, enforced by T-54 and the existing store rules). No new interface or factory; `LockMode` is a private enum, not an abstraction layer.
 - Names follow the glossary (claim, ready run, run, worker). Tests read as specifications and carry test IDs in display names.
+
+## Fixes after review
+Fixed at the human's request on 2026-12-15, before `/close-slice`. `./mvnw test`: 529 tests, 0 failures.
+- **S-1 fixed (docs only):** new decision D-066. NFR-22 and NFR-23 now judge the busy-run exception when the claim lists the runs or tries a run, and say such a run is left out for the rest of that claim and goes first in the next. Affected docs updated in the same commit: spec.md NFR-22 and NFR-23, design.md §4 and §5, test-plan.md T-97, tradeoffs.md. No code change.
+- **S-2 fixed:** `DispatchApiTest.workerIdCheckedBeforeMaxCount`, T-96 (A): `{"workerId": " ", "maxCount": 0}` → `400 WORKER_ID_REQUIRED`.
+- Nits N-1 to N-5 are left for `/close-slice` or later slices.

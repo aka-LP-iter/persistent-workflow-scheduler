@@ -519,3 +519,12 @@ Format:
 - Trade-off: Under heavy concurrent polling, turns are approximately fair, not exactly. T-97 checks fairness with one thread; T-98 checks safety only.
 - In production: Dispatch's `run_turn` rows are taken with `FOR UPDATE SKIP LOCKED`, so overlapping claims pick different runs (design §8.1).
 - Affects: spec.md NFR-23, design.md §4 and §5, test-plan.md T-97 and T-98, tradeoffs.md
+
+## D-066: A run skipped as busy is left out for the rest of that claim, and NFR-22 and NFR-23 say so
+- Status: Active
+- Made in: 05b-claim-any-run (review, S-1)
+- Context: A claim from any run leaves out a run whose lock another operation holds when it lists the runs, and drops a run that is busy at its `tryClaim` from later passes (D-058: "skipped for that claim"). NFR-22 excepted only another claim running at the same time, so a completion or summary read holding the only ready run's lock at listing could make a claim return `[]` while work existed. NFR-23 excepted a waiting run "busy at that moment", which reads as the moment of each turn, so a run busy only at listing, free a moment later, could watch another run take several turns in the same claim.
+- Decision: The exception in both NFRs is judged when the claim lists the runs and when it tries each run, not at each later turn. A run that another operation holds at either point is left out for the rest of that claim; the next claim sees it again, and it still has the lowest `lastServed`, so it goes first. NFR-22 holds when no other claim is running and no other operation holds a ready run's lock at those points. No code change: this is what the code and D-058 already do.
+- Trade-off: For one claim with a large `maxCount`, a run that was busy for a moment can watch another run take several turns. It gets its turn at the next claim.
+- In production: `FOR UPDATE SKIP LOCKED` behaves the same way: a row locked when the query runs is skipped for that query only (design §8.1).
+- Affects: spec.md NFR-22 and NFR-23, design.md §4 and §5, test-plan.md T-97, tradeoffs.md

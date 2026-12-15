@@ -99,6 +99,14 @@ class DispatchApiTest {
     }
 
     @Test
+    @DisplayName("T-96 (A) D-059 a blank workerId with maxCount 0 is 400 WORKER_ID_REQUIRED: workerId is checked first")
+    void workerIdCheckedBeforeMaxCount() throws Exception {
+        claim("{\"workerId\": \" \", \"maxCount\": 0}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WORKER_ID_REQUIRED"));
+    }
+
+    @Test
     @DisplayName("T-96 (A) D-038 a runId in the body is ignored: run-1 is first in turn, so the step comes from run-1")
     void runIdInBodyIsIgnored() throws Exception {
         registerThreeSteps("wf");
