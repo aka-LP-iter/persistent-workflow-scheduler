@@ -483,3 +483,12 @@ Format:
 - Trade-off: Writing the log line holds the run lock a little longer. Only that run waits, and a line is microseconds with the default console appender.
 - In production: The audit history is the `step_attempt` table or event log written in the same transaction (design §8.3); log lines are for operators and may use an async appender.
 - Affects: design.md §4 and §7, spec.md NFR-14, test-plan.md T-76, tradeoffs.md, slices.md (04-complete)
+
+## D-062: A `pending → blocked` log line describes the blocked step itself
+- Status: Active
+- Made in: 05-blocking-run-status (plan)
+- Context: NFR-14 requires `workerId` and `attemptNumber` on every `step_transition` line, but a step blocked by T5 was never claimed: its `lastWorkerId` is `null` and its `attemptCount` is 0 (I-6).
+- Decision: The line carries the blocked step's own values, like every other line: `attemptNumber=0` and an empty `workerId=`. Empty is unambiguous because a real `workerId` is never blank. The cause is the `in_progress → failed` line written just before it, under the same lock (D-061). Blocked lines follow it in the T5 walk order.
+- Trade-off: A reader looks one line up to find which failure caused the block.
+- In production: The audit table (design §8.3) can carry a `caused_by_step_id` column.
+- Affects: spec.md NFR-14, design.md §7, test-plan.md T-81, tradeoffs.md
