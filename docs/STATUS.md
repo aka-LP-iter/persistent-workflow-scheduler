@@ -14,8 +14,8 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 05b | claim-any-run | ✅ done | `slice-05b` |
 | 06 | hardening | ✅ done | `slice-06` |
 | 07 | readme | ✅ done | `slice-07` |
-| 08 | run-restore | ✅ done (skipped research, plan and progress phases; accepted by the human for this post-submission fix, review S-2) | `slice-08` (on merge) |
-| 09 | presentation | ✅ done (docs only; skipped research, plan and progress phases at the human's choice; stacked on slice 08) | `slice-09` (on merge) |
+| 08 | run-restore | ✅ done (skipped research, plan and progress phases; accepted by the human for this post-submission fix, review S-2) | `slice-08` |
+| 09 | presentation | ✅ done (docs only; skipped research, plan and progress phases at the human's choice) | `slice-09` (on merge) |
 | — | none planned | ⏭ no slice left in `docs/slices.md` | — |
 
 ## Pinned versions
@@ -69,4 +69,4 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - Out-of-scope items are listed in spec §7.
 
 ## Next step
-Merge the slice 08 pull request and tag `slice-08`, then the slice 09 pull request (stacked on 08) and tag `slice-09`. No slice remains in `docs/slices.md`. Any further work (for example a real database adapter, design §8.1) starts by adding a slice to `docs/slices.md` and a decision entry, then `/research-slice <NN-name>`. Read `docs/features/09-presentation/handoff.md` and `docs/features/08-run-restore/handoff.md` first.
+Slice 08 is merged (#21). Merge the slice 09 pull request after approval and tag `slice-09`. No slice remains in `docs/slices.md`. Any further work (for example a real database adapter, design §8.1) starts by adding a slice to `docs/slices.md` and a decision entry, then `/research-slice <NN-name>`. Read `docs/features/09-presentation/handoff.md` and `docs/features/08-run-restore/handoff.md` first.

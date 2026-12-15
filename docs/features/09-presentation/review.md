@@ -2,7 +2,7 @@
 
 Docs only; no code, test or behaviour change, so no decision entry (AGENTS.md: behaviour changes only through a decision).
 
-**Process note:** like slice 08, this slice skipped the research, plan and progress phases, at the human's choice ("New slice 09, stacked", compressed process). It is branched from `slice-08-run-restore` because slice 08's pull request is still open and edits the same files; this PR should merge after slice 08.
+**Process note:** like slice 08, this slice skipped the research, plan and progress phases, at the human's choice ("New slice 09, stacked", compressed process). It is branched from `slice-08-run-restore`, which edits the same files; slice 08 merged into `main` (#21) before this pull request opened, so the pull request holds only slice 09's commits.
 
 ## Checks
 | Check | Result |
