@@ -72,13 +72,15 @@ Updated by the implement session after every step, so a new session can resume.
 - Valve check result (2026-12-15): option B works for every case through public API, no reflection; nothing falls back to option A. The plan's premise was partly wrong: for these rejections Tomcat 11.0.27 does run the engine pipeline and reach the host (stack seen: `CoyoteAdapter.service` → `StandardEngineValve` → host valves), but Boot's `TomcatWebServerFactoryCustomizer` adds its own `ErrorReportValve` to the host from a context customizer (when `server.error.include-stacktrace=never`, the default). That inner valve wrote the HTML and committed the response before ours ran. So the valve is installed by a host `LifecycleListener` on `BEFORE_START`, after every customizer: it removes any other `ErrorReportValve`, adds ours, and names our class as the host's error valve so the host adds no other
 - For D-070 at close: answered with the standard body: 400 → `REQUEST_REJECTED`, 404 → `ENDPOINT_NOT_FOUND`, 5xx → `INTERNAL_ERROR` (status 500). Left to Tomcat: any other status the container raises itself with no body (none seen in the probes). Tomcat 11 also ships a `JsonErrorReportValve`, not used because its JSON shape is not our standard body
 - **Deviation, for the human to accept at review:** the walk found one reachable gap D-069 did not list. A multipart body over 1 MB got `413` with an empty body: Spring's multipart resolver (on by default) parsed it before our code ran. Fixed with `spring.servlet.multipart.enabled=false` in `application.properties`; a multipart body now gets `415 UNSUPPORTED_MEDIA_TYPE` like any non-JSON body (test in `ContainerErrorTest`, seen failing first). D-069's `MaxUploadSizeExceededException` reason becomes "multipart parsing is off". Probed too: `TRACE` already gets `405 METHOD_NOT_ALLOWED` with the standard body through `/error`
-- [ ] Committed: `<hash>`
+- [x] Committed: `3016903`
 
 ## Phase 9: Coverage gate (NFR-19)
-- [ ] JaCoCo added (version: ___)
-- [ ] T-109: measured `domain` line coverage: ___ %
-- [ ] Gate seen to fail with the minimum raised above the measured value
-- [ ] `./mvnw test` green
+- [x] JaCoCo added (version: 0.8.16, latest on Maven Central on 2026-12-15; `jacoco.version` property)
+- [x] T-109: measured `domain` line coverage: 99.72 % (360 of 361 lines). Others for reference: api 97.2 %, application 100 %, persistence 100 %
+- [x] Gate seen to fail with the minimum raised to 1.00: `Rule violated for package com.kjhaveri.scheduler.domain: lines covered ratio is 0.99, but expected minimum is 1.00`, BUILD FAILURE; put back to 0.90
+- [x] `./mvnw test` green (791 tests, `All coverage checks have been met.`)
+- Note: JaCoCo's `check` prints the figure only when the rule fails; on success the build prints "All coverage checks have been met." and the figure is in `target/site/jacoco/index.html`. The plan's "prints the domain line coverage" is met that way, not by a printed number
+- Correction: the test counts given for phases 1 to 8 were summed from the Surefire report files; the phase 8 figure (793) also counted two scratch probe tests since deleted. Maven's own count after phase 9 is 791
 - [ ] Committed: `<hash>`
 
 ## Phase 10 (optional): Counters (D-071)
