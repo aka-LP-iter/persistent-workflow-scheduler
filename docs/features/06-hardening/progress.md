@@ -49,7 +49,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Phase 8: Container rejections (D-070)
-- [ ] Option chosen by the human: A or B
+- [x] Option chosen by the human: B (2026-12-15)
 - [ ] Timeboxed check of the valve done; result noted below
 - [ ] Tests written: T-111, T-105 (real container), T-112 (`/error` through Tomcat)
 - [ ] Code written
@@ -64,7 +64,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Phase 10 (optional): Counters (D-071)
-- [ ] Kept or cut: ___
+- [x] Kept (human, 2026-12-15); done last, cut first if time runs short
 - [ ] Decision D-071 approved and its Affects docs updated
 - [ ] Tests written: T-108
 - [ ] Code written

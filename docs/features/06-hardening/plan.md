@@ -39,7 +39,7 @@ Tomcat 11.0.27 routes its pre-Spring rejections through the engine pipeline (`Co
 - No change to claim, complete, readiness, turn order or the state machine. A bug found here is fixed with a regression test and noted in the handoff.
 - No widening of production visibility for tests. The only visibility change is a test class (`ReadinessOracle`) becoming public.
 - README (slice 07), durability, authentication: out of scope (spec §7).
-- Matrix parameters (`GET /workflows/a;b` answers as for `a`, Spring strips `;b`): noted under "Unsure", not changed.
+- Matrix parameters (`GET /workflows/a;b` answers as for `a`, Spring strips `;b`): not changed; becomes a `deferred` GitHub issue at close (human ruling, 2026-12-15).
 - Closing GitHub issues #2, #3, #5, #6 happens at `/close-slice`.
 
 ## Approach
@@ -177,7 +177,7 @@ Design §6 (error handling), §7 (observability) and §5 (the oracle) are the re
 - [ ] D-069's unreachable list matches the code (a reviewer can check each reason in one look)
 
 ## Phase 8: Container rejections (D-070)
-**Changes (recommended option B; see Decisions)**
+**Changes (option B, approved; see D-070)**
 - `api/ContainerErrorReportValve.java` (new): extends Tomcat's `ErrorReportValve`; for a response with an error status and no body yet, writes `application/json` with the standard body: 400 → `REQUEST_REJECTED`, 404 → `ENDPOINT_NOT_FOUND`, 5xx → `INTERNAL_ERROR`; any other status is left to Tomcat (listed in D-070).
 - `api/WebConfig.java`: a `WebServerFactoryCustomizer<TomcatServletWebServerFactory>` that installs it on the host (`StandardHost.setErrorReportValveClass`, through a context customizer, or by replacing the valve in the host pipeline, whichever Boot 4.2 allows without reflection).
 - **First step of the phase, timeboxed:** write T-111 against the real container and see which rejections the valve reaches. Any case it can't reach is recorded under option A in D-070 and asserted as recorded. If the valve can't be installed through public API at all, stop and report before falling back to option A for everything.
@@ -220,16 +220,16 @@ Design §6 (error handling), §7 (observability) and §5 (the oracle) are the re
 - [ ] `ConcurrentStressTest` still passes 3 times
 
 ## Decisions needed or made
-None of these is in `decisions.md` yet. The human approves before `/implement-slice`.
+All reviewed by the human on 2026-12-15; every recommendation was accepted (answers below). None is in `decisions.md` yet: each entry is added, with its **Affects** docs and `tradeoffs.md`, in the commit of the phase that builds it (see progress.md).
 
-- **D-067: The 1 MB body limit is checked while Spring MVC reads the body, with its own code.** A `RequestBodyAdvice` reads at most 1 MB + 1 byte (or rejects on `Content-Length` first) and throws before Jackson parses. Exactly 1,048,576 bytes is allowed. `400 BODY_TOO_LARGE` with the standard body; 400 rather than HTTP's 413 because D-039 and NFR-7 fix 400. *Why not a servlet filter:* a filter error goes to `/error`, outside `GlobalErrorHandler` (D-027). *Trade-off:* a body over Tomcat's 2 MB `max-swallow-size` may see the connection closed before the client reads the 400. *In production:* the gateway or load balancer enforces the size first. *Affects:* spec §4.2 and NFR-7, design §6, test-plan T-105, tradeoffs.md. **Recommended.**
-- **D-068: `ENDPOINT_NOT_FOUND` has a fixed message, and `unexpected_error` logs the method and escaped path.** No client value in the message (as D-046 for definition messages); the log keeps the detail. Escaping shared with `TransitionLog` via `application/LogValues`. *Alternative:* cap the echoed path at, say, 200 characters, which keeps the hint but still reflects client input. *Affects:* spec §4.2, design §6 and §7, test-plan T-110, tradeoffs.md. **Recommend the fixed message.**
-- **D-069: `/error` answers with the standard body; supersedes D-027.** D-027's second exception ("errors raised outside Spring MVC … go to Boot's `/error` with Spring's body") stops being true, and the probe shows `GET /error` is reachable today, so D-027's "the current API can't trigger either case" is wrong. The new entry restates D-027's still-valid parts (the four codes, the 500 rule, other Spring 4xx keep their status), adds `REQUEST_REJECTED` (400) and `ApiErrorController`, and lists every Spring MVC exception judged unreachable with its reason. *Affects:* spec §4.2 and NFR-11, design §6, test-plan T-04 and T-112, slices.md (00 tests, by reference), tradeoffs.md. **Recommended.**
-- **D-070: Requests the container rejects before Spring runs** (encoded `/`, `\` or NUL in the path; request line or headers over 8 KB). Two options:
+- **D-067: The 1 MB body limit is checked while Spring MVC reads the body, with its own code.** A `RequestBodyAdvice` reads at most 1 MB + 1 byte (or rejects on `Content-Length` first) and throws before Jackson parses. Exactly 1,048,576 bytes is allowed. `400 BODY_TOO_LARGE` with the standard body; 400 rather than HTTP's 413 because D-039 and NFR-7 fix 400. *Why not a servlet filter:* a filter error goes to `/error`, outside `GlobalErrorHandler` (D-027). *Trade-off:* a body over Tomcat's 2 MB `max-swallow-size` may see the connection closed before the client reads the 400. *In production:* the gateway or load balancer enforces the size first. *Affects:* spec §4.2 and NFR-7, design §6, test-plan T-105, tradeoffs.md. **Approved as written** (400, new code `BODY_TOO_LARGE`; not 413, not `MALFORMED_REQUEST`).
+- **D-068: `ENDPOINT_NOT_FOUND` has a fixed message, and `unexpected_error` logs the method and escaped path.** No client value in the message (as D-046 for definition messages); the log keeps the detail. Escaping shared with `TransitionLog` via `application/LogValues`. *Alternative:* cap the echoed path at, say, 200 characters, which keeps the hint but still reflects client input. *Affects:* spec §4.2, design §6 and §7, test-plan T-110, tradeoffs.md. **Approved: fixed message.**
+- **D-069: `/error` answers with the standard body; supersedes D-027.** D-027's second exception ("errors raised outside Spring MVC … go to Boot's `/error` with Spring's body") stops being true, and the probe shows `GET /error` is reachable today, so D-027's "the current API can't trigger either case" is wrong. The new entry restates D-027's still-valid parts (the four codes, the 500 rule, other Spring 4xx keep their status), adds `REQUEST_REJECTED` (400) and `ApiErrorController`, and lists every Spring MVC exception judged unreachable with its reason. *Affects:* spec §4.2 and NFR-11, design §6, test-plan T-04 and T-112, slices.md (00 tests, by reference), tradeoffs.md. **Approved: supersedes D-027** (not an extension), so D-027's status becomes `Superseded by D-069`.
+- **D-070: Requests the container rejects before Spring runs** (encoded `/`, `\` or NUL in the path; request line or headers over 8 KB). Two options. **Approved: option B.**
   - **B (recommended):** replace the host's `ErrorReportValve` with one that writes the standard body (`REQUEST_REJECTED` for 400). Meets NFR-11's "one body shape for every error". Costs one Tomcat-specific class, a coupling to a container internal that a Jetty switch would need to redo. Any case the valve cannot reach is recorded as under A.
   - **A:** keep Tomcat's HTML 400 and record it as an exception in D-027's terms; T-111 asserts the recorded 400. No code. Justified because names can't hold `/`, `\` or control characters (D-037), so no stored workflow is unreachable.
   - *In production:* a gateway normalises or rejects such URLs with its own body either way. *Affects:* spec §4.2 and NFR-11, design §6, test-plan T-111, tradeoffs.md.
-- **D-071 (only if phase 10 is kept): Counters are recorded by `RunService` after a change is applied, and are not exposed over HTTP.** Counted outside the run lock (counters are thread-safe and need no order). `scheduler.claims` counts steps, not requests. `/actuator/metrics` stays unexposed; only health is (NFR-15), so the HTTP surface does not grow. *In production:* expose through a Prometheus registry behind the management port. *Affects:* spec NFR-16, design §7, test-plan T-108, tradeoffs.md.
+- **D-071 (only if phase 10 is kept): Counters are recorded by `RunService` after a change is applied, and are not exposed over HTTP.** Counted outside the run lock (counters are thread-safe and need no order). `scheduler.claims` counts steps, not requests. `/actuator/metrics` stays unexposed; only health is (NFR-15), so the HTTP surface does not grow. *In production:* expose through a Prometheus registry behind the management port. *Affects:* spec NFR-16, design §7, test-plan T-108, tradeoffs.md. **Approved: phase 10 is kept, done last, cut first if time runs short.**
 - No decision is needed for the test-only choices (seeds, thread counts, timing method, JaCoCo binding); they are recorded here and in the handoff.
 
 ## Test-plan coverage check
@@ -249,8 +249,10 @@ None of these is in `decisions.md` yet. The human approves before `/implement-sl
 | T-111 | 8 | `api/ContainerErrorTest` |
 | T-112 | 7, 8 | `api/FrameworkGapTest`; `api/ContainerErrorTest` (`/error` through Tomcat) |
 
-## Unsure
-- Labels: T-106 and T-107 are marked **U** but run in `application` (no Spring context), because the log lines and the claim from any run live there. Kept as plain JUnit, so the label still holds in spirit; no test-plan change proposed.
-- T-107 measures at the service level, not over HTTP. NFR-9 says "respond in", which could mean over HTTP; MockMvc timings would add noise without testing our code. Flag if HTTP-level timing is wanted.
+## Resolved questions (human, 2026-12-15)
+- Labels: T-106 and T-107 keep the **U** label. They run in `application` as plain JUnit with no Spring context; no test-plan change.
+- T-107 measures at the service level, not over HTTP.
+- `GET /workflows/a;b` answers as for workflow `a` (Spring strips matrix parameters). Out of scope: listed under "Open issues" in the handoff and opened as a `deferred` GitHub issue at close.
+
+## Still open
 - Whether Boot 4.2 lets the error valve be installed without reflection is checked at the start of phase 8 (see the stop rule there).
-- `GET /workflows/a;b` answers as for workflow `a` (Spring strips matrix parameters). Harmless, since `;` is not allowed in names (D-037), but it is a second URL for the same resource. Not in scope; can become a deferred issue.
