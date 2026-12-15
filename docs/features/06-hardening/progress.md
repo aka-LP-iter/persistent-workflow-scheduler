@@ -19,12 +19,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written (none expected, none written)
 - [x] `./mvnw test` green (736 tests)
 - [x] `ConcurrentStressTest` passed 3 times (about 0.15 s each)
-- [ ] Committed: `<hash>`
+- [x] Committed: `3965b9c`
 
 ## Phase 4: Timing sanity check
-- [ ] Tests written: T-107
-- [ ] Numbers recorded below
-- [ ] `./mvnw test` green
+- [x] Tests written: T-107
+- [x] Numbers recorded below
+- [x] `./mvnw test` green (740 tests)
 - [ ] Committed: `<hash>`
 
 ## Phase 5: Request body limit (D-067)
@@ -74,12 +74,14 @@ Updated by the implement session after every step, so a new session can resume.
 ## Timing numbers (T-107)
 | Case | p50 | p99 |
 |---|---|---|
-| (a) claim, 1,000-step workflow | | |
-| (a) complete | | |
-| (a) summary | | |
-| (b) final fail blocking 999 steps | | |
-| (c) claim from any run, 1,000 ready runs | | |
-| (d) as (c) plus 10,000 finished runs (recorded only) | | |
+| (a) claim, 1,000-step workflow | 0 µs | 1 µs |
+| (a) complete | 0 µs | 6 µs |
+| (a) summary | 14 µs | 19 µs |
+| (b) final fail blocking 999 steps | 447 µs | 550 µs |
+| (c) claim from any run, 1,000 ready runs | 84 µs | 133 µs |
+| (d) as (c) plus 10,000 finished runs (recorded only) | 331 µs | 503 µs |
+
+Service level, no HTTP, full `./mvnw test` run on the dev Mac (Java 21), 2026-12-15. A run of the class alone gave numbers of the same order (for example (a) summary p99 59 µs, (c) p99 207 µs). (d) is about 3 to 4 times (c): every claim from any run lists the finished runs too (D-063); recorded, not tuned.
 
 ## Notes for a resuming session
 - Run tests with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
