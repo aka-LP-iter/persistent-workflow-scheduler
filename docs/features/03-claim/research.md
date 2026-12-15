@@ -3,7 +3,7 @@ slice: 03-claim
 phase: research
 git_commit: c492913
 date: 2026-12-15
-status: draft
+status: reviewed
 ---
 
 # Research: 03-claim (claim runnable steps within one run)
@@ -128,8 +128,17 @@ Related rows not in scope, which the plan should keep in mind:
 - T-104 (slice 06): randomized invariants against the oracle. Build the oracle so it can be reused.
 - T-106 (slice 06): captured logs and a `workerId` with a line break. The log line and escaping are built now (NFR-14 and D-045 are in this slice's read list), but tested formally there.
 
+## Human decisions (2026-12-15, after research review)
+The human reviewed the conflict and risks below and chose:
+1. **Finished run: no special case.** Design §5 holds: a finished run's ready set is empty, so `Run.claim` returns `[]` with no status check. Resolved in this branch by a doc fix to `slices.md` (03 "Not doing", 05 "Delivers"). Behaviour is unchanged (D-007, D-054), so there is no new decision entry. Slice 05 tests it with T-87.
+2. **Claim check order: the run first.** Run exists (`404 RUN_NOT_FOUND`, from `findLock`, before locking) → `workerId` present (`400 WORKER_ID_REQUIRED`) → `workerId` length (`400 ID_TOO_LONG`) → `maxCount` >= 1 (`400 INVALID_MAX_COUNT`), then take the lock. This matches D-017 and D-049. **The plan adds a decision entry** (next free id, D-059) and updates spec §2.3, test-plan and tradeoffs as it lists.
+3. **`Run.version`: inside `Run`, on real changes only.** Each domain method that changes state adds 1 once per call. A claim that returns `[]` leaves it unchanged. A future database adapter remembers the version it loaded and compares against that. **The plan adds a decision entry** (D-060) and updates design §2 and §8.1 and tradeoffs as it lists.
+4. **Log escaping: a helper in `application`.** A small package-private helper next to the logging escapes control characters (`\n`, `\r`, others as `\uXXXX`) in every client value of the `step_transition` line. It keeps design §7's `key=value` format, and `domain` stays free of I/O. D-045 already requires the escaping, so no decision entry is needed. Built now, formally tested in slice 06 (T-106), and the plan should add one basic test here.
+
+Smaller risks, taken as recommended: keep `hasRunnableSteps()` (D-054, T-53). Add one test with a recording `RunRepository` double that checks a claim calls `save` once (D-051). Match `DispatchService` by name in T-54, and leave the `persistence` implementations out of the ownership rules. Check T-48 through `findLock` and `findById` returning empty. Make `maxCount` a boxed `Integer`. Leave STATUS.md to `/close-slice`.
+
 ## Risks and open questions
-- **CONFLICT (minor, doc vs doc): a special case for a finished run.**
+- **CONFLICT (minor, doc vs doc): a special case for a finished run. RESOLVED, see Human decisions 1.**
   - `slices.md` 03-claim says under "Not doing": "Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5." `slices.md` 05 also lists "claim on finished run returns `[]`" under Delivers.
   - `design.md` §5 (Readiness) says: "A finished run's set is always empty, so a claim on it returns `[]` with no special case (D-007)."
   - So one doc implies an explicit check and the other says none is needed. Commit `c492913` edited the 03-claim entry but left this note as it was. I have not resolved this. My reading is that design §5, which comes from the later decision D-054, is the intended behaviour, and the slices.md notes are left over from before D-054. But the human should confirm, and slices.md may need a one-line fix.
