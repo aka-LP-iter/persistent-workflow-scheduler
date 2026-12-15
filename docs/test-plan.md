@@ -129,6 +129,10 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-106 | U | Captured logs for one claim and one completion; a `workerId` with a line break | one `step_transition` line each with all fields (NFR-14); still one line (D-045) |
 | T-107 | U | 1,000-step workflow: claim, complete, summary timings; a claim from any run with 1,000 ready runs | p99 under 50 ms (NFR-9), lenient threshold to avoid flakiness |
 | T-108 | A | (optional) Metrics after a claim and a completion | counters increased (NFR-16) |
+| T-109 | U | Line coverage of the `domain` package, measured by the build during `./mvnw test` (GitHub issue #6) | at least 90% (NFR-19); below it the build fails |
+| T-110 | A | An unexpected exception; a request to an unknown path of several thousand characters (GitHub issue #3) | the `event=unexpected_error` line carries the request method and path, control characters escaped (D-045); the `ENDPOINT_NOT_FOUND` message never echoes more than a fixed length of the path |
+| T-111 | A | `GET /workflows/a%2Fb` and `GET /workflows/a%5Cb` through the real servlet container, not MockMvc (GitHub issue #5) | the standard error body with a code from spec §4.2, or, if the container rejects them before Spring runs, the exception recorded in a decision in D-027's terms and the test asserting that recorded behaviour |
+| T-112 | A | Every Spring MVC exception the finished API can raise without an `ErrorCode` (GitHub issue #2) | none returns Spring's default body: each is either mapped to the standard body or listed as unreachable in a decision (NFR-11, D-027) |
 
 ## Slice 7: README
 No tests. Checklist in `docs/slices.md`.
