@@ -12,12 +12,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: `DispatchServiceTest` T-91 (U), T-92, T-93, T-95 (U), T-96 (U), T-97; `ArchitectureTest` T-54 update
 - [x] Code written: `DispatchService`, `DispatchedStep`
 - [x] `./mvnw test` green (502 tests; T-97 checked to fail when `lastServed` is not recorded)
-- [ ] Committed: `<hash>`
+- [x] Committed: `ec5ef43`
 
 ## Phase 3: Concurrency
-- [ ] Tests written: `ConcurrentDispatchTest` T-94, T-98
-- [ ] `ConcurrentDispatchTest` green 3 runs in a row
-- [ ] `./mvnw test` green
+- [x] Tests written: `ConcurrentDispatchTest` T-94, T-98
+- [x] `ConcurrentDispatchTest` green 3 runs in a row (13 tests each; the busy-run test checked to time out if `tryClaim` waits)
+- [x] `./mvnw test` green (515 tests). No production change needed.
 - [ ] Committed: `<hash>`
 
 ## Phase 4: `POST /claims`
