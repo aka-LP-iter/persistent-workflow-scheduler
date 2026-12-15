@@ -13,12 +13,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written: `findLock`, `save`, `RunEntry`, `RunLocks` removed, two tests moved to `findLock`
 - [x] `./mvnw test` green (252)
 - [x] T-35 run 3 times
-- [ ] Committed: `<hash>`
+- [x] Committed: `8910d2b`
 
 ## Phase 3: Readiness and `Run.claim` in the domain
-- [ ] Tests written: T-40, T-41, T-42, T-43, T-44, T-45, T-50, T-52, T-53, version (D-060), no change on rejected input, `checkWorkerId`, `StepState.claim` guard; `ReadinessOracle`
-- [ ] Code written: `ClaimOrder`, `ClaimedStep`, `StepState`, `Run`, `IdRules.checkWorkerId`, `ErrorCode` + `GlobalErrorHandler` rows
-- [ ] `./mvnw test` green
+- [x] Tests written: T-40, T-41, T-42, T-43, T-44, T-45, T-50, T-52, T-53, version (D-060), no change on rejected input, `checkWorkerId`, `StepState.claim` guard; `ReadinessOracle`
+- [x] Code written: `ClaimOrder`, `ClaimedStep`, `StepState`, `Run`, `IdRules.checkWorkerId`, `ErrorCode` + `GlobalErrorHandler` rows
+- [x] `./mvnw test` green (292)
 - [ ] Committed: `<hash>`
 
 ## Phase 4: `RunService.claim`, save, log line, concurrency
