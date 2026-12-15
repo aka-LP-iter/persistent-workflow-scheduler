@@ -57,7 +57,7 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 ## 4. Concurrency (D-003)
 - One `ReentrantLock` per run, stored with the run and created with it (D-057). `RunRepository.findLock(runId)` returns it; the application layer takes and releases it.
 - `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
-- Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051). It is the only way to change a run.
+- Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051), then writes the change's `step_transition` log lines, still before unlocking (D-061). It is the only way to change a run.
 - Claims on different runs never share a lock (NFR-2). A run lock is the only lock in the service.
 - A claim from any run uses `tryLock`: a run that another operation holds is skipped, never waited for (D-058). It holds one run lock at a time, so it can't deadlock.
 - A run change updates nothing outside the run. `DispatchService` updates its own `lastServed` map after a turn, outside any run lock.
@@ -114,7 +114,7 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 - Controllers never build error responses themselves.
 
 ## 7. Observability
-- NFR-14: one structured log line per step transition from the application layer, using SLF4J with key-value fields: `event=step_transition runId=… stepId=… workerId=… attemptNumber=… from=… to=…`.
+- NFR-14: one structured log line per step transition from the application layer, using SLF4J with key-value fields: `event=step_transition runId=… stepId=… workerId=… attemptNumber=… from=… to=…`. The lines of one run are written under its lock, in the order its changes were applied (D-061).
 - NFR-15: Spring Actuator health endpoint.
 - NFR-16 (optional): Micrometer counters `scheduler.claims`, `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`.
 

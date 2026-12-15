@@ -4,8 +4,8 @@ Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Decision entry D-061
 - [x] Human picked option A for D-061 (2026-12-15)
-- [ ] D-061 added to decisions.md; design §4 and §7, spec NFR-14, tradeoffs.md, slices.md updated
-- [ ] `./mvnw test` green (340)
+- [x] D-061 added to decisions.md; design §4 and §7, spec NFR-14, tradeoffs.md, slices.md updated
+- [x] `./mvnw test` green (340)
 - [ ] Committed: `<hash>`
 
 ## Phase 2: Completion in the domain
@@ -32,4 +32,4 @@ Updated by the implement session after every step, so a new session can resume.
 - Plan approved 2026-12-15 with D-061 option A. Start at Phase 1.
 
 ## Deviations from plan
-- None.
+- Phase 1 changes decisions, design and spec, which `/implement-slice` step 5 says not to do here. The human chose to do Phase 1 as planned (2026-12-15).
