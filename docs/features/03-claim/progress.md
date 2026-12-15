@@ -36,7 +36,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Plan approved: not yet.
+- Plan approved by the human on 2026-12-15, including D-059 and D-060. Start with Phase 1.
 
 ## Deviations from plan
 - None.

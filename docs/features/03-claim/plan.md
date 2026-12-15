@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/03-claim/research.md
 git_commit: 354b5db
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: 03-claim (claim runnable steps within one run)
