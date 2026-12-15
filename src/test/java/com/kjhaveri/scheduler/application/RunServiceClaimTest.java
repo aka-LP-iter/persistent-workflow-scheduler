@@ -3,13 +3,10 @@ package com.kjhaveri.scheduler.application;
 import com.kjhaveri.scheduler.domain.ClaimedStep;
 import com.kjhaveri.scheduler.domain.DomainException;
 import com.kjhaveri.scheduler.domain.ErrorCode;
-import com.kjhaveri.scheduler.domain.Run;
-import com.kjhaveri.scheduler.domain.RunRepository;
 import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.StepStatus;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
-import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,9 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.locks.Lock;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -113,33 +107,5 @@ class RunServiceClaimTest {
         DomainException exception = catchThrowableOfType(DomainException.class, claim::execute);
         assertThat(exception).isNotNull();
         assertThat(exception.code()).isEqualTo(expectedCode);
-    }
-
-    /** Counts saves, and otherwise behaves like the real repository. */
-    private static final class RecordingRunRepository implements RunRepository {
-
-        private final InMemoryRunRepository delegate = new InMemoryRunRepository();
-        private int saves;
-
-        @Override
-        public CreateResult createIfAbsent(String workflowName, String requestId, Supplier<Run> newRun) {
-            return delegate.createIfAbsent(workflowName, requestId, newRun);
-        }
-
-        @Override
-        public Optional<Run> findById(String runId) {
-            return delegate.findById(runId);
-        }
-
-        @Override
-        public Optional<Lock> findLock(String runId) {
-            return delegate.findLock(runId);
-        }
-
-        @Override
-        public void save(Run run) {
-            saves++;
-            delegate.save(run);
-        }
     }
 }

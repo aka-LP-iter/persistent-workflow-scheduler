@@ -1,6 +1,8 @@
 package com.kjhaveri.scheduler.application;
 
 import com.kjhaveri.scheduler.domain.ClaimedStep;
+import com.kjhaveri.scheduler.domain.CompletionOutcome;
+import com.kjhaveri.scheduler.domain.CompletionResult;
 import com.kjhaveri.scheduler.domain.DomainException;
 import com.kjhaveri.scheduler.domain.ErrorCode;
 import com.kjhaveri.scheduler.domain.IdRules;
@@ -18,7 +20,7 @@ import java.util.List;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
-/** Starts runs, claims their steps and reads their summary. Every access to an existing run goes through its lock (D-003). */
+/** Starts runs, claims and completes their steps, and reads their summary. Every access to an existing run goes through its lock (D-003). */
 @Service
 public class RunService {
 
@@ -63,24 +65,45 @@ public class RunService {
         IdRules.checkWorkerId(workerId);
         Run.checkMaxCount(maxCount);
 
-        List<ClaimedStep> claimed = changeRun(runId, run -> run.claim(workerId, maxCount));
-        // Logged after the lock is released, so logging never holds up the run.
-        for (ClaimedStep step : claimed) {
-            log.info("{}", TransitionLog.stepTransition(runId, step.stepId(), workerId, step.attemptNumber(),
-                    StepStatus.PENDING, StepStatus.IN_PROGRESS));
+        return changeRun(runId, run -> run.claim(workerId, maxCount), claimed -> claimed.stream()
+                .map(step -> TransitionLog.stepTransition(runId, step.stepId(), workerId, step.attemptNumber(),
+                        StepStatus.PENDING, StepStatus.IN_PROGRESS))
+                .toList());
+    }
+
+    /**
+     * Records the result of a claimed attempt (spec §2.4). The run is checked first, then the input, all before the
+     * run lock is taken (D-017); the step checks run inside {@link Run#complete}.
+     */
+    public CompletionOutcome complete(String runId, String stepId, String workerId, Integer attemptNumber, String result) {
+        if (repository.findLock(runId).isEmpty()) {
+            throw runNotFound();
         }
-        return claimed;
+        IdRules.checkWorkerId(workerId);
+        Run.checkAttemptNumber(attemptNumber);
+        CompletionResult parsed = CompletionResult.parse(result);
+
+        return changeRun(runId, run -> run.complete(stepId, workerId, attemptNumber, parsed),
+                outcome -> List.of(TransitionLog.stepTransition(runId, stepId, workerId, attemptNumber,
+                        StepStatus.IN_PROGRESS, outcome.stepStatus())));
     }
 
     private Run newRun(String requestId, WorkflowDefinition definition) {
         return new Run(runIds.next(), requestId, definition);
     }
 
-    /** The only way to change a run: load, change and save under its lock (D-051). Saves even if nothing changed. */
-    private <T> T changeRun(String runId, Function<Run, T> change) {
+    /**
+     * The only way to change a run: load, change and save under its lock (D-051). Saves even if nothing changed.
+     * Then logs the change's transition lines, still under the lock, so a run's lines are in the order its
+     * changes were applied (D-061). A rejected change saves and logs nothing.
+     */
+    private <T> T changeRun(String runId, Function<Run, T> change, Function<T, List<String>> logLines) {
         return withRunLock(runId, run -> {
             T result = change.apply(run);
             repository.save(run);
+            for (String line : logLines.apply(result)) {
+                log.info("{}", line);
+            }
             return result;
         });
     }
