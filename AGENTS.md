@@ -7,18 +7,22 @@ Reviewers score: correctness, maintainable design, state transitions and edge ca
 
 ## Read before doing anything (in this order)
 1. This file.
-2. `docs/STATUS.md`: current state and which slice is next.
-3. `docs/decisions.md`: **Active** entries only. Ignore superseded ones.
-4. The previous slice's `docs/features/<NN-name>/handoff.md` (if any).
-5. Only the sections of `docs/spec.md`, `docs/state-machine.md`, `docs/design.md` and `docs/test-plan.md` that `docs/slices.md` lists for the current slice.
+2. `docs/assessment.md`: the original exercise, the master set of requirements (D-053).
+3. `docs/STATUS.md`: current state and which slice is next.
+4. `docs/decisions.md`: **Active** entries only. Ignore superseded ones.
+5. The previous slice's `docs/features/<NN-name>/handoff.md` (if any).
+6. Only the sections of `docs/spec.md`, `docs/state-machine.md`, `docs/design.md` and `docs/test-plan.md` that `docs/slices.md` lists for the current slice.
 
 Do not read older slices' research or plan files unless STATUS.md tells you to.
 
-**The code is the final truth.** If a doc and the code disagree, stop and report the conflict. Do not pick one silently.
+**The assessment is the master set of requirements.** Every other doc may add detail where it is silent, but must never contradict it. If a doc or a planned change contradicts `docs/assessment.md`, stop and ask the human. Never change the assessment's wording.
+
+**The code is the final truth about what is built.** If a doc and the code disagree, stop and report the conflict. Do not pick one silently.
 
 ## Source-of-truth docs
 | File | Holds |
 |---|---|
+| `docs/assessment.md` | The original exercise, word for word. Outranks every other doc (D-053) |
 | `docs/spec.md` | Operations, API contracts, error codes, rules, non-functional requirements |
 | `docs/state-machine.md` | Step and run states, transitions, invariants |
 | `docs/design.md` | Architecture, packages, concurrency, production evolution |

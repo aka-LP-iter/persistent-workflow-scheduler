@@ -2,7 +2,7 @@
 
 One row for every **active** decision: what it gives up, and how it scales or what replaces it in production. `decisions.md` holds the reasoning. Update this file in the same commit as any decision. Slice 07 builds the README's trade-offs and assumptions from it.
 
-Last checked against the original exercise: 2026-12-13.
+Last checked against the original exercise (`assessment.md`): 2026-12-14.
 
 ## Beyond the exercise
 Places where we are stricter than the exercise, add to it, or settle something it leaves open. Each one belongs in the README as an assumption.
@@ -18,6 +18,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | When a run is `failed` | Not defined | Only when nothing can progress any more | D-004 |
 | "Runnable again later" | No delay defined; the example claims it on the next call | Claimable at once | D-010 |
 | `requestId` scope | "Idempotent by requestId", then "same workflowName and requestId" | The pair is the key | D-006 |
+| `requestId` matching | Not defined | Compared exactly as sent: never trimmed, upper and lower case differ | D-052 |
 | Reading a definition | Not asked for | `GET /workflows/{workflowName}` | D-033 |
 
 ## Architecture and storage
@@ -31,6 +32,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-022 No authentication | Anyone can call it, and `workerId` is trusted | Gateway with OAuth or mTLS. Take the worker from its identity |
 | D-044 Lock created with the run | One lock object per run until restart | Disappears with the row lock |
 | D-051 Only the change method saves a run | A change that skips it is never saved, and in memory no test notices | Reads are plain queries, only changes write |
+| D-053 The assessment outranks our docs | Rules it fixes, such as claim order and claims per run, can't be changed for throughput | Product requirements or an API contract owned outside the team |
 
 ## Definitions and validation
 | Decision | Trade-off | In production |

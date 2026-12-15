@@ -1,6 +1,6 @@
 # Specification: Persistent Workflow Scheduler
 
-Source: take-home exercise "Persistent Workflow Scheduler". This file restates it precisely, with every ambiguity resolved. Decision IDs (D-xxx) point to `decisions.md`.
+Source: the take-home exercise, kept word for word in `assessment.md`. **The assessment is the master set of requirements (D-053):** this file restates it precisely and resolves its ambiguities, but never contradicts it. A rule with no decision ID restates the assessment. A rule with a decision ID (D-xxx, in `decisions.md`) is our own choice where the assessment is silent, and each one is listed in `tradeoffs.md`, "Beyond the exercise".
 
 ## 1. Glossary
 Use these terms in code and docs.
