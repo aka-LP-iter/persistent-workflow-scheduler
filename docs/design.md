@@ -3,17 +3,12 @@
 ## 1. Shape of the system
 A single Spring Boot HTTP service (D-001). Workers are HTTP clients that poll for claims, from one run or from any run (D-058), and post `completions`. State lives in memory (D-002).
 
-```
-HTTP ──▶ api (controllers, DTOs, error handler)
-           │
-           ▼
-        application (WorkflowService, RunService, DispatchService: one per platform, D-056)
-           │
-           ▼
-        domain (WorkflowDefinition, DefinitionValidator, Run, StepState, ClaimOrder, ports)
-           ▲
-           │ implements ports
-        persistence (InMemoryWorkflowDefinitionRepository, InMemoryRunRepository)
+```mermaid
+flowchart TB
+    HTTP([HTTP]) --> API["api<br/>controllers, DTOs, error handler"]
+    API --> APP["application<br/>WorkflowService, RunService, DispatchService<br/>one per platform, D-056"]
+    APP --> DOM["domain<br/>WorkflowDefinition, DefinitionValidator, Run, StepState, ClaimOrder, ports"]
+    PER["persistence<br/>InMemoryWorkflowDefinitionRepository, InMemoryRunRepository"] -. implements ports .-> DOM
 ```
 
 Dependencies point inward. `domain` has no Spring imports, enforced by an ArchUnit test (NFR-17).
@@ -128,6 +123,22 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 - NFR-16 (optional): Micrometer counters `scheduler.claims` (steps, not requests), `scheduler.completions{result}`, `scheduler.retries`, `scheduler.steps.failed`, `scheduler.steps.blocked`, held by `application/RunMetrics`. `RunService` records them after `changeRun` returns, outside the run lock, so a rejected change counts nothing. `/actuator/metrics` is not exposed (D-071).
 
 ## 8. Production evolution (answers to the follow-up questions)
+The target: N stateless instances over one PostgreSQL database. Only the storage adapters and the deployment change; `domain` and `application` stay as they are. The README's "Scaling in production" section summarises this section concern by concern.
+
+```mermaid
+flowchart LR
+    W["Workers and clients"] --> LB[Load balancer]
+    subgraph Svc["N stateless instances"]
+        I1[instance 1]
+        I2[instance 2]
+        I3[instance N]
+    end
+    LB --> Svc
+    Svc -->|"one transaction per change,<br/>row lock on the run (8.1)"| DB[("PostgreSQL<br/>runs, steps, step_attempt, outbox")]
+    R["Lease reaper (8.2)"] --> DB
+    DB -->|"transactional outbox (8.3)"| K[["Kafka"]]
+```
+
 ### 8.1 Safe claiming across multiple app instances
 In-memory state and per-process locks stop working with more than one instance: each instance has its own copy of the run and its locks only coordinate its own threads, so two workers routed to different instances could claim the same step, and idempotent start could create two runs.
 
