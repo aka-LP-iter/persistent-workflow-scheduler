@@ -1,0 +1,38 @@
+# Progress: 07-readme
+
+Updated by the implement session after every step, so a new session can resume.
+
+No test-plan rows in this slice. "Verification" replaces "Tests written" (see plan.md).
+
+## Phase 1: Run instructions, layout and docs map
+- [ ] Verification first: fresh clone in the scratchpad, commands run with and without `JAVA_HOME`
+- [ ] README sections 1, 2, 10, 11 written (test count and coverage measured fresh)
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 2: API and walk-through
+- [ ] Verification first: scratchpad curl script against a running service
+- [ ] README sections 3, 4 written (responses copied from the service)
+- [ ] Every curl example matches its shown response
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 3: Storage, assumptions, trade-offs, production evolution
+- [ ] Verification first: source checklist (13 "Beyond the exercise" rows, 4 follow-up questions, Notes item, NFR-10, NFR-20)
+- [ ] README sections 5, 6, 7, 8, 9 written
+- [ ] Every cited decision id is Active
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Phase 4: Final pass from a fresh clone
+- [ ] Placeholders removed, links checked
+- [ ] Second fresh clone: every command and curl example run top to bottom
+- [ ] Length 250 to 350 lines; diff touches only `README.md` and `docs/features/07-readme/*`
+- [ ] `./mvnw test` green
+- [ ] Committed: `<hash>`
+
+## Notes for a resuming session
+- Not started.
+
+## Deviations from plan
+- None.
