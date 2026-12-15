@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/04-complete/research.md
 git_commit: d964a24
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: 04-complete (complete step attempt and retries)
@@ -170,7 +170,7 @@ Docs only, after the human approves this plan and picks an option for D-061 (see
 - [ ] Commit `slice-04: completion endpoint`
 
 ## Decisions needed or made
-- **D-061: Transition log lines are written under the run lock** (recommended: option A). Resolves the open issue from slice 03 (GitHub issue labelled `deferred`).
+- **D-061: Transition log lines are written under the run lock** (option A approved by the human, 2026-12-15). Resolves the open issue from slice 03 (GitHub issue labelled `deferred`).
   - Status: Active
   - Made in: 04-complete (plan)
   - Context: Claim lines are logged after the lock is released, so a failed completion (T3) and an immediate re-claim by another thread can be logged in reverse order. NFR-14 does not say anything about order.

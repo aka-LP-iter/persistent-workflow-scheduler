@@ -3,7 +3,7 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Decision entry D-061
-- [ ] Human picked option A or B for D-061
+- [x] Human picked option A for D-061 (2026-12-15)
 - [ ] D-061 added to decisions.md; design §4 and §7, spec NFR-14, tradeoffs.md, slices.md updated
 - [ ] `./mvnw test` green (340)
 - [ ] Committed: `<hash>`
@@ -29,7 +29,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Plan not yet approved.
+- Plan approved 2026-12-15 with D-061 option A. Start at Phase 1.
 
 ## Deviations from plan
 - None.
