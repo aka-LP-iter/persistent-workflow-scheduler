@@ -19,13 +19,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-40, T-41, T-42, T-43, T-44, T-45, T-50, T-52, T-53, version (D-060), no change on rejected input, `checkWorkerId`, `StepState.claim` guard; `ReadinessOracle`
 - [x] Code written: `ClaimOrder`, `ClaimedStep`, `StepState`, `Run`, `IdRules.checkWorkerId`, `ErrorCode` + `GlobalErrorHandler` rows
 - [x] `./mvnw test` green (292)
-- [ ] Committed: `<hash>`
+- [x] Committed: `7a67817`
 
 ## Phase 4: `RunService.claim`, save, log line, concurrency
-- [ ] Tests written: T-48 (U, service), D-059 order, D-051 save once, T-49, `TransitionLogTest`
-- [ ] Code written: `changeRun`, `RunService.claim`, `TransitionLog`
-- [ ] `./mvnw test` green
-- [ ] `ConcurrentClaimTest` green 3 times
+- [x] Tests written: T-48 (U, service), D-059 order, D-051 save once, T-49, `TransitionLogTest`
+- [x] Code written: `changeRun`, `RunService.claim`, `TransitionLog`
+- [x] `./mvnw test` green (324)
+- [x] `ConcurrentClaimTest` green 3 times (20 rounds each)
 - [ ] Committed: `<hash>`
 
 ## Phase 5: `POST /runs/{runId}/claims`
