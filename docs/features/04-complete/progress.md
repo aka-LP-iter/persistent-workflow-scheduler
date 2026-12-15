@@ -27,7 +27,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written
 - [x] `./mvnw test` green
 - [x] Manual `curl` check noted here: register (`load` 2 attempts, `publish` on `load`) → start → claim by w1 gives `load` attempt 1 → fail gives `{stepStatus: pending, attemptCount: 1, runStatus: running}` → claim by w2 gives `load` attempt 2 → success gives `{succeeded, 2, running}` → claim gives `publish` attempt 1. Summary and the five `step_transition` lines matched, in order.
-- [ ] Committed: `<hash>`
+- [x] Committed: `238a0e4`
 
 ## Notes for a resuming session
 - Plan approved 2026-12-15 with D-061 option A. All four phases done; next is `/review-slice 04-complete`.
