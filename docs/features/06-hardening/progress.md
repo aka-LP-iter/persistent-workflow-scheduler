@@ -59,16 +59,19 @@ Updated by the implement session after every step, so a new session can resume.
   - `AsyncRequestTimeoutException`: no async handlers
   - `HttpMessageNotWritableException`: responses are records of strings and numbers
   - `ErrorResponseException` (and `ResponseStatusException`): never thrown by our code
-  - `MaxUploadSizeExceededException`: checked against the real container in phase 8 (see there)
+  - `MaxUploadSizeExceededException`: multipart parsing is off (`spring.servlet.multipart.enabled=false`, phase 8; it was reachable before)
   - Also true now: any of these that is rethrown by `handleUnexpected` reaches `/error` through the container and gets the standard body from `ApiErrorController` (`REQUEST_REJECTED` for a 4xx), so "unreachable" is a second line of defence. MockMvc does not forward to `/error`, so only the real container shows this
-- [ ] Committed: `<hash>`
+- [x] Committed: `a18655c`
 
 ## Phase 8: Container rejections (D-070)
 - [x] Option chosen by the human: B (2026-12-15)
-- [ ] Timeboxed check of the valve done; result noted below
-- [ ] Tests written: T-111, T-105 (real container), T-112 (`/error` through Tomcat)
-- [ ] Code written
-- [ ] `./mvnw test` green
+- [x] Timeboxed check of the valve done; result noted below
+- [x] Tests written: T-111, T-105 (real container, with and without Content-Length), T-112 (`/error` through Tomcat), plus `ContainerErrorReportValveTest` for the status mapping
+- [x] Code written: `ContainerErrorReportValve`, its installer in `WebConfig`, `spring.servlet.multipart.enabled=false`
+- [x] `./mvnw test` green (793 tests)
+- Valve check result (2026-12-15): option B works for every case through public API, no reflection; nothing falls back to option A. The plan's premise was partly wrong: for these rejections Tomcat 11.0.27 does run the engine pipeline and reach the host (stack seen: `CoyoteAdapter.service` → `StandardEngineValve` → host valves), but Boot's `TomcatWebServerFactoryCustomizer` adds its own `ErrorReportValve` to the host from a context customizer (when `server.error.include-stacktrace=never`, the default). That inner valve wrote the HTML and committed the response before ours ran. So the valve is installed by a host `LifecycleListener` on `BEFORE_START`, after every customizer: it removes any other `ErrorReportValve`, adds ours, and names our class as the host's error valve so the host adds no other
+- For D-070 at close: answered with the standard body: 400 → `REQUEST_REJECTED`, 404 → `ENDPOINT_NOT_FOUND`, 5xx → `INTERNAL_ERROR` (status 500). Left to Tomcat: any other status the container raises itself with no body (none seen in the probes). Tomcat 11 also ships a `JsonErrorReportValve`, not used because its JSON shape is not our standard body
+- **Deviation, for the human to accept at review:** the walk found one reachable gap D-069 did not list. A multipart body over 1 MB got `413` with an empty body: Spring's multipart resolver (on by default) parsed it before our code ran. Fixed with `spring.servlet.multipart.enabled=false` in `application.properties`; a multipart body now gets `415 UNSUPPORTED_MEDIA_TYPE` like any non-JSON body (test in `ContainerErrorTest`, seen failing first). D-069's `MaxUploadSizeExceededException` reason becomes "multipart parsing is off". Probed too: `TRACE` already gets `405 METHOD_NOT_ALLOWED` with the standard body through `/error`
 - [ ] Committed: `<hash>`
 
 ## Phase 9: Coverage gate (NFR-19)
@@ -104,5 +107,7 @@ Service level, no HTTP, full `./mvnw test` run on the dev Mac (Java 21), 2026-12
 - Phase 1 done. `AcceptanceScenarioTest` has its own context key (an unused inline property), because the `model-publish` workflow it leaves in its last context would otherwise collide with `WorkflowApiTest`.
 
 ## Deviations from plan
+- Phase 8: `spring.servlet.multipart.enabled=false` added to close a reachable gap (empty 413 for a large multipart body); see phase 8. Needs the human's OK and a line in D-069 at close.
+- Phase 8, mechanism only: the valve is installed from a host `LifecycleListener` (`BEFORE_START`), because Boot adds its own `ErrorReportValve` after server customizers run; see phase 8.
 - **Resolved (human, 2026-12-15): code now, docs at close.** Phases 5 to 10 change code and tests only; `/close-slice` adds D-067 to D-071 (text as in plan.md) and updates their Affects docs. The question was: the plan (Decisions section, and the first box of phases 5, 6, 7 and 10) adds D-067 to D-071 to `decisions.md` and updates their Affects docs (spec, design, test-plan, tradeoffs) in each phase's commit, as AGENTS.md asks ("same commit"). The `/implement-slice` command says not to change spec, state-machine, design, test-plan or decisions in this phase; they go through `/close-slice`. Earlier slices put every decision in at close. Phases 1 to 4 needed no decision, so they are unaffected.
 - Phase 3, test detail only: a repeated completion in T-103 may also get `WORKER_MISMATCH` (the step was retried and claimed by another worker since), not only `STEP_NOT_IN_PROGRESS` or `ATTEMPT_MISMATCH` as the plan says. This follows from D-017's check order; the test accepts all three.
