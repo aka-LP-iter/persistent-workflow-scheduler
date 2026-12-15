@@ -1,4 +1,4 @@
-# Status: updated during slice 08-run-restore (implemented, not yet reviewed or closed)
+# Status: after slice 08-run-restore (closed, pull request open)
 
 Rewritten at the close of every slice. Keep it to about one page.
 
@@ -14,7 +14,8 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 05b | claim-any-run | ✅ done | `slice-05b` |
 | 06 | hardening | ✅ done | `slice-06` |
 | 07 | readme | ✅ done | `slice-07` |
-| 08 | run-restore | 🔨 implemented on `slice-08-run-restore`; review and close next | — |
+| 08 | run-restore | ✅ done (skipped research, plan and progress phases; accepted by the human for this post-submission fix, review S-2) | `slice-08` (on merge) |
+| — | none planned | ⏭ no slice left in `docs/slices.md` | — |
 
 ## Pinned versions
 - Java: 21. Homebrew `openjdk@21` 21.0.13.1, not on the default PATH. Run `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
@@ -59,13 +60,12 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`, `POST /claims`, `POST /runs/{runId}/steps/{stepId}/completions`.
 
 ## Known gaps and deferred work
-- State is in memory only (D-002); no leases or timeouts (D-018). The README's production section says what replaces them (design §8).
+- State is in memory only (D-002); no leases or timeouts (D-018). A database adapter needs no domain change (D-072), but only a test-only snapshot store proves it (T-115); no real adapter exists. The README's production section says what replaces them (design §8).
 - `GET /workflows/a;b` answers as for `a` (Spring strips matrix parameters): issue #18, labelled `deferred`; stated in the README as known behaviour.
-- Claim order across runs (issue #16): now stated in the README and `tradeoffs.md`; the issue can be closed once slice 07 is merged.
 - `docs/spec.md` §7 claims `design.md` covers every out-of-scope item; it has nothing on cancelling runs or a UI (slice 07 open issue, GitHub issue labelled `deferred`).
 - Slice 07 review should-fix S-1, S-2 and nits N-1, N-3 (README wording) are listed on the slice 07 pull request.
 - Listing for a claim from any run grows with runs ever started (D-063): 10,000 finished runs make it about 3 to 4 times slower (T-107, still well under NFR-9). Recorded, not tuned.
 - Out-of-scope items are listed in spec §7.
 
 ## Next step
-Slice 08 (D-072) is implemented on `slice-08-run-restore` without separate research and plan phases: it came straight from a post-submission evaluation. Next: `/review-slice 08-run-restore`, then `/close-slice 08-run-restore` (handoff, PR, merge, tag). Read D-072 first.
+Merge the slice 08 pull request and tag `slice-08`. No slice remains in `docs/slices.md`. Any further work (for example a real database adapter, design §8.1) starts by adding a slice to `docs/slices.md` and a decision entry, then `/research-slice <NN-name>`. Read `docs/features/08-run-restore/handoff.md` and D-072 first.
