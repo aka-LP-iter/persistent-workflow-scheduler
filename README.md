@@ -9,8 +9,23 @@ A backend service that stores workflow definitions (steps and the dependencies b
 | **Scaling** | One instance today; many stateless instances over PostgreSQL in production ([how](#scaling-in-production)) |
 | **Quality** | 844 tests, every rule mapped to a test ID, 99.8 % domain line coverage, concurrency tests with real threads |
 | **Exercise** | Kept word for word in [`docs/assessment.md`](docs/assessment.md) |
+| **Built with** | An AI coding agent, inside guardrails I set; the decisions are mine ([how](#how-i-built-this-with-ai)) |
 
-**Contents:** [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) · [API](#api) · [Walk-through](#walk-through) · [Storage and consistency today](#storage-and-consistency-today) · [**Scaling in production**](#scaling-in-production) · [Assumptions](#assumptions) · [Trade-offs](#trade-offs) · [Tests and quality](#tests-and-quality) · [Project layout and docs](#project-layout-and-docs)
+**Contents:** [Reviewing in 10 minutes](#reviewing-in-10-minutes) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) · [API](#api) · [Walk-through](#walk-through) · [Storage and consistency today](#storage-and-consistency-today) · [**Scaling in production**](#scaling-in-production) · [Assumptions](#assumptions) · [Trade-offs](#trade-offs) · [Tests and quality](#tests-and-quality) · [How I built this with AI](#how-i-built-this-with-ai) · [Project layout and docs](#project-layout-and-docs)
+
+---
+
+## Reviewing in 10 minutes
+A suggested path through the submission, most important first:
+
+1. **Run it.** `./mvnw test` builds and runs all 844 tests in about 15 seconds (JDK 21; see [Quick start](#quick-start)).
+2. **Read [`Run.java`](src/main/java/com/kjhaveri/scheduler/domain/Run.java).** It is the core: claim order, completion with retries, transitive blocking, and the derived run status. Everything else in `domain` supports it.
+3. **See how changes stay consistent.** [`RunService`](src/main/java/com/kjhaveri/scheduler/application/RunService.java) does lock → one domain method → save; [`InMemoryRunRepository`](src/main/java/com/kjhaveri/scheduler/persistence/InMemoryRunRepository.java) holds the lock per run.
+4. **Check the exercise's example.** [`AcceptanceScenarioTest`](src/test/java/com/kjhaveri/scheduler/api/AcceptanceScenarioTest.java) sends its request bodies byte for byte, or follow the [curl walk-through](#walk-through).
+5. **The follow-up questions** (many instances, crash recovery, audit and replay, timeouts) are answered in [Scaling in production](#scaling-in-production), with detail in [`docs/design.md`](docs/design.md) §8.
+6. **How it was built:** [How I built this with AI](#how-i-built-this-with-ai).
+
+The `docs/` folder and the `D-0xx` references in code comments are the decision trail behind the code. You don't need them to review it.
 
 ---
 
@@ -424,6 +439,38 @@ The most significant ones; every active decision has its row in [`docs/tradeoffs
 | **Architecture** | ArchUnit keeps `domain` free of anything outside `java.*`, stops `api` calling `persistence`, and lets only each store's owning service use it |
 | **Coverage gate** | JaCoCo fails `./mvnw test` if `domain` line coverage drops below 90 % (measured 99.77 %) |
 | **Performance sanity** | T-107, service level, dev Mac, measured at slice 06 close: claim and complete p99 ≤ 6 µs, summary 19 µs, a failure that blocks 999 steps 550 µs, a claim from any run over 1,000 ready runs 133 µs (503 µs with 10,000 finished runs). Target: under 50 ms |
+
+---
+
+## How I built this with AI
+I used an AI coding agent (Claude Code) for most of the drafting: research notes, plans, code, tests and reviews. My part was the decisions, and the guardrails that kept the agent's output honest. The process is all in the repo: one branch and pull request per slice, and each slice's research, plan, review and handoff under [`docs/features/`](docs/features/).
+
+### How the work was split
+| I did | The agent did |
+|---|---|
+| Split the exercise into slices ([`docs/slices.md`](docs/slices.md)) and made the choices: 73 entries in [`docs/decisions.md`](docs/decisions.md), each with what it gives up in [`docs/tradeoffs.md`](docs/tradeoffs.md) | Researched each slice and drafted a plan for it |
+| Approved each plan and each merge to `main`. Slices 08 and 09, small follow-ups, skipped the plan phase by my choice, as their handoffs record | Wrote the tests first, then the code, following the approved plan |
+| Decided every review finding: fix now, defer to a GitHub issue, or accept and record | Reviewed each slice's diff in a fresh session, against the exercise, the spec and the test plan |
+
+### The guardrails
+The rules live in [`AGENTS.md`](AGENTS.md), which the agent reads first in every session.
+- **The exercise outranks everything.** It is kept word for word in [`docs/assessment.md`](docs/assessment.md). If any doc or planned change contradicts it, the agent stops and asks.
+- **Small slices, fresh context.** Each slice goes research → plan → implement → review → close, and each phase runs in a new session that reads only the docs that slice needs. This keeps the context small and stops drift.
+- **Checks the agent can't talk its way past.** ArchUnit enforces the layering, JaCoCo fails the build below 90 % domain coverage, every rule in the test plan maps to a named test, and concurrency tests must pass three runs in a row.
+- **Decisions change only by a new entry.** Old entries are superseded, never edited, so the reasoning behind each choice stays visible.
+- **Mistakes become rules.** When the agent repeats a mistake, a line goes into the "Lessons learned" list in `AGENTS.md`, so later slices avoid it.
+
+### What the reviews caught
+Real findings, each fixed before its slice merged unless noted. The full reviews are in `docs/features/*/review.md`.
+- **Slice 04 (S-2):** a late success on one branch of a diamond, after a final failure on the other branch, would have half-applied and returned a 500 once blocking existed. Recorded as issue #13; fixed and tested in both directions in slice 05.
+- **Slice 05 (S-1):** "impossible" guards could throw after a step had already changed, leaving a half-applied run. The fix, "check every guard before the first change", became a lesson in `AGENTS.md` and is tested by `RunCompleteAtomicityTest`.
+- **Slice 06 (M-1):** an unsupported HTTP version, a client error, was answered `500`.
+- **Slice 08 (S-1):** `Run.restore` accepted stored states that the state machine can never reach.
+
+### What I would tell a team adopting this
+- The agent drafts fast but rarely notices when it is wrong. The value is in the gates and the independent review, not in the prompts.
+- Write the requirements and decisions down where the agent reads them. Anything that is only in your head does not exist for it.
+- The cost is documentation. For a team I would keep the gates and the review phase, and slim the per-slice files.
 
 ---
 
