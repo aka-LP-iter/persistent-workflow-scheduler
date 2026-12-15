@@ -6,7 +6,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] D-059 and D-060 added to `decisions.md`
 - [x] Affected docs updated: spec §2.3, test-plan T-47 and T-48, slices.md 03, design §2 and §8.1, tradeoffs.md
 - [x] `./mvnw test` green (243, unchanged)
-- [ ] Committed: `<hash>`
+- [x] Committed: `1d79c88`
 
 ## Phase 2: The lock lives with the run, and the ownership rule
 - [x] Tests written: T-48 (U, `InMemoryRunRepositoryTest`), T-54 (`ArchitectureTest`)
