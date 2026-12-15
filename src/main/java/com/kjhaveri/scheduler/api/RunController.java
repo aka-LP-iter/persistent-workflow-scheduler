@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 import java.util.List;
 
-/** Start runs, claim their steps and read their summary (spec §2.2, §2.3, §2.5). */
+/** Start runs, claim and complete their steps, and read their summary (spec §2.2 to §2.5). */
 @RestController
 class RunController {
 
@@ -38,6 +38,14 @@ class RunController {
         return runService.claim(runId, request.workerId(), request.maxCount()).stream()
                 .map(ClaimedStepResponse::from)
                 .toList();
+    }
+
+    /** 200 with the step's new state; the URL's runId and stepId win over any in the body (D-038). */
+    @PostMapping("/runs/{runId}/steps/{stepId}/completions")
+    CompletionResponse complete(
+            @PathVariable String runId, @PathVariable String stepId, @RequestBody CompleteRequest request) {
+        return CompletionResponse.from(runId, runService.complete(
+                runId, stepId, request.workerId(), request.attemptNumber(), request.result()));
     }
 
     @GetMapping("/runs/{runId}")

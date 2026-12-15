@@ -20,17 +20,17 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green
 - [x] `ConcurrentCompleteTest` green 3 times; `ConcurrentClaimTest` green 3 times (20 repetitions each run)
 - Note: `RecordingRunRepository` moved out of `RunServiceClaimTest` into its own test class, shared with `RunServiceCompleteTest` and `RunServiceLogTest`. The log test uses a small Logback appender that also checks the run lock is held while each line is written.
-- [ ] Committed: `<hash>`
+- [x] Committed: `275b547`
 
 ## Phase 4: `POST /runs/{runId}/steps/{stepId}/completions`
-- [ ] Tests written: T-64 (A), T-65 (A), T-66 (A), T-67, T-68, T-69, T-70, T-71, T-73
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Manual `curl` check noted here
+- [x] Tests written: T-64 (A), T-65 (A), T-66 (A), T-67, T-68, T-69, T-70, T-71, T-73
+- [x] Code written
+- [x] `./mvnw test` green
+- [x] Manual `curl` check noted here: register (`load` 2 attempts, `publish` on `load`) → start → claim by w1 gives `load` attempt 1 → fail gives `{stepStatus: pending, attemptCount: 1, runStatus: running}` → claim by w2 gives `load` attempt 2 → success gives `{succeeded, 2, running}` → claim gives `publish` attempt 1. Summary and the five `step_transition` lines matched, in order.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Plan approved 2026-12-15 with D-061 option A. Start at Phase 1.
+- Plan approved 2026-12-15 with D-061 option A. All four phases done; next is `/review-slice 04-complete`.
 
 ## Deviations from plan
 - Phase 1 changes decisions, design and spec, which `/implement-slice` step 5 says not to do here. The human chose to do Phase 1 as planned (2026-12-15).
