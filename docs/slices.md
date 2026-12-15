@@ -27,9 +27,9 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Not doing:** claim, complete, real run status.
 
 ## 03-claim: Claim runnable steps
-- **Delivers:** `ClaimOrder`, `unmetDependencies` and the ready set filled when a run is created, `Run.claim` taking steps from the ready set, `Run.hasRunnableSteps()` (D-054), `Run.version`, `RunRepository.save` and the one `RunService` method for changes (D-051), `POST /runs/{runId}/claims`, structured log line for T1.
-- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §2, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-044, D-045, D-051, D-054.
-- **Tests:** T-40 to T-53.
+- **Delivers:** `ClaimOrder`, `unmetDependencies` and the ready set filled when a run is created, `Run.claim` taking steps from the ready set, `Run.hasRunnableSteps()` (D-054), `Run.version`, `RunRepository.save` and the one `RunService` method for changes (D-051), the lock stored with the run and `RunLocks` removed (D-057), the platform ownership ArchUnit rule (D-056), `POST /runs/{runId}/claims`, structured log line for T1.
+- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §2, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-045, D-051, D-054, D-056, D-057.
+- **Tests:** T-40 to T-54.
 - **Not doing:** completion, retries, blocking, claim from any run (slice 05b). (Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5.)
 
 ## 04-complete: Complete step attempt and retries
@@ -46,15 +46,15 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 05b-claim-any-run: Claim from any run
 - **Goal:** no worker waits while any run has a runnable step, and no run is left waiting.
-- **Delivers:** the `ReadyRuns` port and `InMemoryReadyRuns`, each run's place in it set at the end of start, claim and complete (design §4), the claim from any run in `RunService`, `POST /claims`.
-- **Read:** spec §1, §2.3, §2.8, R-3, R-8, NFR-2, NFR-22, NFR-23; state-machine §4 (I-10, I-12), §5; design §2, §4, §5 (claim from any run); decisions D-038, D-039, D-045, D-051, D-054, D-055.
+- **Delivers:** `RunService.runsWithRunnableSteps()` and `RunService.tryClaim` (both `tryLock`), `DispatchService` with its `lastServed` map and turn counter (D-058), `POST /claims`.
+- **Read:** spec §1, §2.3, §2.8, R-3, R-8, NFR-2, NFR-22, NFR-23; state-machine §4 (I-10), §5; design §1 (platforms), §2, §3, §4, §5 (claim from any run); decisions D-038, D-039, D-045, D-051, D-054, D-056, D-058.
 - **Tests:** T-91 to T-98.
 - **Not doing:** long polling, leases, priority across runs (design §8).
-- **Why here and why 05b:** a run's readiness changes on claim, complete and blocking, so the queue is kept up to date once all three exist. The number keeps the open issues and handoffs that name slice 06 correct (D-055).
+- **Why here and why 05b:** a run's readiness changes on claim, complete and blocking, so dispatch is built once all three exist. The number keeps the open issues and handoffs that name slice 06 correct (D-058).
 
 ## 06-hardening: Acceptance tests and hardening
 - **Delivers:** golden scenario tests, stress and randomized invariant tests, body size limit, logging check, performance sanity check, optional metrics.
-- **Read:** spec §2.8, §6, NFR-1 to NFR-16, NFR-22, NFR-23; state-machine §4; design §5, §7; decisions D-054, D-055.
+- **Read:** spec §2.8, §6, NFR-1 to NFR-16, NFR-22, NFR-23; state-machine §4; design §5, §7; decisions D-054, D-056, D-058.
 - **Tests:** T-100 to T-108.
 - **Not doing:** new behaviour. Bugs found here are fixed with a regression test and noted in the handoff.
 

@@ -61,10 +61,9 @@ These must hold after every operation. Tests should assert them.
 - I-9: The step set and the definition snapshot of a run never change after the run starts.
 - I-10: A step is in its run's ready set ⇔ it is `pending` and `unmetDependencies == 0` (D-054). So the ready set holds exactly the runnable steps.
 - I-11: `unmetDependencies` = the number of the step's distinct dependencies that are not `succeeded`.
-- I-12: Whenever no run lock is held, a run is in `ReadyRuns` ⇔ its ready set is not empty (D-055).
 
 ## 5. Atomicity (D-003)
-Every operation that changes a run runs under that run's lock: load → domain method → save. The domain method either applies all its changes or throws before applying any. So a claim of N steps, or a failure plus its blocking cascade, is never seen half-done. The counters and the ready set are part of the run, so they change in the same all-or-nothing step. The run's place in `ReadyRuns` is set before its lock is released (design §4).
+Every operation that changes a run runs under that run's lock: load → domain method → save. The domain method either applies all its changes or throws before applying any. So a claim of N steps, or a failure plus its blocking cascade, is never seen half-done. The counters and the ready set are part of the run, so they change in the same all-or-nothing step. Nothing outside the run is updated when it changes: a claim from any run asks the Run platform which runs have work (D-058).
 
 ## 6. Worked example (failure variant from spec §6)
 | After | load-model | validate-schema | write-audit | persist-metadata | publish-event | run |
