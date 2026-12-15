@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
@@ -45,12 +46,29 @@ public class RunService {
         RunRepository.CreateResult result =
                 repository.createIfAbsent(workflowName, requestId, () -> newRun(requestId, definition));
         // A repeated request can find a run that another thread is changing, so the status is read under the lock.
-        RunStatus status = withRunLock(result.runId(), Run::status);
+        RunStatus status = withRunLock(result.runId(), LockMode.WAIT, Run::status).orElseThrow();
         return new StartedRun(result.runId(), workflowName, status, result.created());
     }
 
     public RunSummary getSummary(String runId) {
-        return withRunLock(runId, Run::summary);
+        return withRunLock(runId, LockMode.WAIT, Run::summary).orElseThrow();
+    }
+
+    /**
+     * The runs a claim would take a step from, for claims from any run (spec §2.8). Looks at every run, finished
+     * ones included, and leaves out a run whose lock another thread holds, without waiting for it (NFR-2, D-063).
+     * Reads only.
+     *
+     * @return in no particular order
+     */
+    public List<String> runsWithRunnableSteps() {
+        List<String> runIds = new ArrayList<>();
+        for (String runId : repository.runIds()) {
+            if (withRunLock(runId, LockMode.SKIP, Run::hasRunnableSteps).orElse(false)) {
+                runIds.add(runId);
+            }
+        }
+        return runIds;
     }
 
     /**
@@ -66,10 +84,27 @@ public class RunService {
         IdRules.checkWorkerId(workerId);
         Run.checkMaxCount(maxCount);
 
-        return changeRun(runId, run -> run.claim(workerId, maxCount), claimed -> claimed.stream()
+        return changeRun(runId, LockMode.WAIT, run -> run.claim(workerId, maxCount),
+                claimed -> claimLogLines(runId, workerId, claimed)).orElseThrow();
+    }
+
+    /**
+     * Claims like {@link #claim}, for claims from any run (spec §2.8), but never waits: a run whose lock another
+     * thread holds gives {@code []} and is not changed (NFR-2, D-063). An unknown run also gives {@code []}.
+     * The input is checked by {@link Run#claim}.
+     *
+     * @return in claim order; empty when nothing is runnable or the run is busy
+     */
+    public List<ClaimedStep> tryClaim(String runId, String workerId, int maxCount) {
+        return changeRun(runId, LockMode.SKIP, run -> run.claim(workerId, maxCount),
+                claimed -> claimLogLines(runId, workerId, claimed)).orElse(List.of());
+    }
+
+    private static List<String> claimLogLines(String runId, String workerId, List<ClaimedStep> claimed) {
+        return claimed.stream()
                 .map(step -> TransitionLog.stepTransition(runId, step.stepId(), workerId, step.attemptNumber(),
                         StepStatus.PENDING, StepStatus.IN_PROGRESS))
-                .toList());
+                .toList();
     }
 
     /**
@@ -85,8 +120,8 @@ public class RunService {
         Run.checkAttemptNumber(attemptNumber);
         CompletionResult parsed = CompletionResult.parse(result);
 
-        return changeRun(runId, run -> run.complete(stepId, workerId, attemptNumber, parsed),
-                outcome -> completionLogLines(runId, workerId, attemptNumber, outcome));
+        return changeRun(runId, LockMode.WAIT, run -> run.complete(stepId, workerId, attemptNumber, parsed),
+                outcome -> completionLogLines(runId, workerId, attemptNumber, outcome)).orElseThrow();
     }
 
     private static List<String> completionLogLines(
@@ -105,13 +140,19 @@ public class RunService {
         return new Run(runIds.next(), requestId, definition);
     }
 
+    /** How to take a run's lock: wait for it, or skip the run when another thread holds it (D-063). */
+    private enum LockMode { WAIT, SKIP }
+
     /**
      * The only way to change a run: load, change and save under its lock (D-051). Saves even if nothing changed.
      * Then logs the change's transition lines, still under the lock, so a run's lines are in the order its
      * changes were applied (D-061). A rejected change saves and logs nothing.
+     *
+     * @return empty only under {@link LockMode#SKIP}, when the run is busy or unknown
      */
-    private <T> T changeRun(String runId, Function<Run, T> change, Function<T, List<String>> logLines) {
-        return withRunLock(runId, run -> {
+    private <T> Optional<T> changeRun(
+            String runId, LockMode mode, Function<Run, T> change, Function<T, List<String>> logLines) {
+        return withRunLock(runId, mode, run -> {
             T result = change.apply(run);
             repository.save(run);
             for (String line : logLines.apply(result)) {
@@ -121,12 +162,30 @@ public class RunService {
         });
     }
 
-    /** Does not save, so it is for reading only; changes go through {@link #changeRun} (D-051). */
-    private <T> T withRunLock(String runId, Function<Run, T> operation) {
-        Lock lock = repository.findLock(runId).orElseThrow(RunService::runNotFound);
-        lock.lock();
+    /**
+     * Does not save, so it is for reading only; changes go through {@link #changeRun} (D-051).
+     * Under {@link LockMode#WAIT} an unknown run is {@code RUN_NOT_FOUND}; under {@link LockMode#SKIP} it, like a
+     * run whose lock another thread holds, gives an empty result without waiting.
+     *
+     * @return empty only under {@link LockMode#SKIP}
+     */
+    private <T> Optional<T> withRunLock(String runId, LockMode mode, Function<Run, T> operation) {
+        Optional<Lock> found = repository.findLock(runId);
+        if (found.isEmpty()) {
+            if (mode == LockMode.SKIP) {
+                return Optional.empty();
+            }
+            throw runNotFound();
+        }
+        Lock lock = found.get();
+        if (mode == LockMode.WAIT) {
+            lock.lock();
+        } else if (!lock.tryLock()) {
+            return Optional.empty();
+        }
         try {
-            return operation.apply(repository.findById(runId).orElseThrow(RunService::runNotFound));
+            // Runs are never removed, so a run with a lock is always found.
+            return Optional.of(operation.apply(repository.findById(runId).orElseThrow(RunService::runNotFound)));
         } finally {
             lock.unlock();
         }

@@ -3,9 +3,9 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Run platform: list runs, `runsWithRunnableSteps`, `tryClaim`
-- [ ] Tests written: `InMemoryRunRepositoryTest` (`runIds()`), `RunServiceTryClaimTest` (T-94 Run part, T-95 supporting, `tryClaim` save and log)
-- [ ] Code written: `RunRepository.runIds()`, `InMemoryRunRepository`, `RecordingRunRepository`, `RunService` lock mode, `runsWithRunnableSteps()`, `tryClaim`
-- [ ] `./mvnw test` green
+- [x] Tests written: `InMemoryRunRepositoryTest` (`runIds()`), `RunServiceTryClaimTest` (T-94 Run part, T-95 supporting, `tryClaim` save and log)
+- [x] Code written: `RunRepository.runIds()`, `InMemoryRunRepository`, `RecordingRunRepository`, `RunService` lock mode, `runsWithRunnableSteps()`, `tryClaim`
+- [x] `./mvnw test` green (490 tests)
 - [ ] Committed: `<hash>`
 
 ## Phase 2: `DispatchService`, turn order and passes

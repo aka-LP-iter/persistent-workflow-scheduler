@@ -1,5 +1,6 @@
 package com.kjhaveri.scheduler.domain;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Supplier;
@@ -18,6 +19,12 @@ public interface RunRepository {
 
     /** The stored run itself, not a copy. Use it only under its lock. */
     Optional<Run> findById(String runId);
+
+    /**
+     * Every stored run id, finished runs included, as a new unmodifiable list in no particular order (D-063).
+     * Weakly consistent: a run created during the call may be missing; a later call finds it.
+     */
+    List<String> runIds();
 
     /** The run's lock, created with the run (D-057). Never creates anything: empty for an unknown id. */
     Optional<Lock> findLock(String runId);
