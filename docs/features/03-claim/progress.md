@@ -26,17 +26,20 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written: `changeRun`, `RunService.claim`, `TransitionLog`
 - [x] `./mvnw test` green (324)
 - [x] `ConcurrentClaimTest` green 3 times (20 rounds each)
-- [ ] Committed: `<hash>`
+- [x] Committed: `3ed4e8f`
 
 ## Phase 5: `POST /runs/{runId}/claims`
-- [ ] Tests written: T-46, T-47, T-48 (A), T-51, success and `[]` responses
-- [ ] Code written: `ClaimRequest`, `ClaimedStepResponse`, `RunController.claim`
-- [ ] `./mvnw test` green
-- [ ] Manual `curl` check
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-46, T-47, T-48 (A), T-51, success and `[]` responses
+- [x] Code written: `ClaimRequest`, `ClaimedStepResponse`, `RunController.claim`
+- [x] `./mvnw test` green (340)
+- [x] Manual `curl` check (2026-12-15, port 18080): register 201; start → `run-1`; claim with `runId` in the body and `maxCount` 1 → `[{"stepId":"validate","attemptNumber":1}]`; claim `maxCount` 5 → `[{"stepId":"load-model","attemptNumber":1}]`; again → `[]`; `maxCount` 0 → 400 `INVALID_MAX_COUNT`; unknown run with blank `workerId` and `maxCount` 0 → 404 `RUN_NOT_FOUND`; summary shows both steps `in_progress` with their workers; two `event=step_transition … from=pending to=in_progress` log lines
+- [x] Committed: this commit (`slice-03: claim endpoint`)
 
 ## Notes for a resuming session
-- Plan approved by the human on 2026-12-15, including D-059 and D-060. Start with Phase 1.
+- Plan approved by the human on 2026-12-15, including D-059 and D-060.
+- All five phases done (2026-12-15). Next: `/review-slice 03-claim`.
 
 ## Deviations from plan
-- None.
+- None in design or scope. Small additions beyond the listed tests: extra supporting cases (`ClaimOrder` with extreme priorities, `save` of a different `Run` object with a held id, escaping of `runId`/`stepId` and backslashes, JSON `null` `maxCount`, missing `workerId`).
+- `RunService` logs the line as `log.info("{}", line)` so a client value can never act as an SLF4J format string.
+- Process note: the first Phase 1 commit accidentally included the untracked `docs/agent-commands/test-slice.md`; the two local, unpushed commits were rewritten without it before going on (file left untracked).
