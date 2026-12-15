@@ -11,6 +11,7 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 03 | claim | ⏭ next | — |
 | 04 | complete | not started | — |
 | 05 | blocking-run-status | not started | — |
+| 05b | claim-any-run | not started | — |
 | 06 | hardening | not started | — |
 | 07 | readme | not started | — |
 
