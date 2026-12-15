@@ -61,7 +61,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-45 | U | Step whose dependency is not yet `succeeded` | not returned |
 | T-46 | A | `maxCount` missing; 0; -1 | 400 `INVALID_MAX_COUNT` (D-039) |
 | T-47 | A | Blank `workerId`; 129 characters; blank `workerId` with `maxCount` 0 | 400 `WORKER_ID_REQUIRED`; 400 `ID_TOO_LONG` (D-045); 400 `WORKER_ID_REQUIRED` (D-059) |
-| T-48 | U+A | Unknown run; unknown run with a blank `workerId` and `maxCount` 0 | 404 `RUN_NOT_FOUND`, and no lock or entry is created (D-057); still 404 `RUN_NOT_FOUND` (D-059) |
+| T-48 | U+A | Unknown run; unknown run with a blank `workerId` and `maxCount` 0 | 404 `RUN_NOT_FOUND`, and no lock or entry is created (D-057, D-072); still 404 `RUN_NOT_FOUND` (D-059) |
 | T-49 | C | 50 threads claim on one run with many runnable steps | no step returned twice; total claimed = runnable count (NFR-1) |
 | T-50 | U | stepIds `a10`, `a2`, `B` at equal priority | lexicographic `String.compareTo` order: `B`, `a10`, `a2` |
 | T-51 | A | The exercise's example claim body, with `runId` in it (D-038) | 200, same result as without it |
@@ -136,3 +136,11 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 
 ## Slice 7: README
 No tests. Checklist in `docs/slices.md`.
+
+## Slice 8: Run restore and store-owned locking (D-072)
+| ID | Level | Case | Expected |
+|---|---|---|---|
+| T-113 | U | `Run.snapshot()` then `Run.restore` on a new run, a run mid-way (succeeded, retried, in progress), a failed run with blocked steps, and after every operation of the T-104 randomized runs | equal snapshot, summary, ready set, unmet counts and `version`; invariants hold; a restored run then claims and completes exactly like the original; a snapshot does not change with the run and its steps are unmodifiable |
+| T-114 | U | `Run.restore` of stored state that could not have been reached: a step missing, unknown or repeated; no status; each of I-1 to I-6 broken; a worker without an attempt or the reverse; `failed` with attempts left; `blocked` with no failed or blocked dependency; negative `version`; blank `runId` or `requestId` | `IllegalArgumentException` naming the run; nothing built |
+| T-115 | U | `RunService` over a test-only store that keeps only snapshots and restores the run on every call: the exercise's example and failure variant; 10 random seeds compared call by call with the in-memory store | same claims, outcomes, rejections, summaries and ready runs |
+| T-116 | U | `InMemoryRunRepository.read` and `update`: an unknown run; the lock during the work and `afterSave`; a change that throws; a run another thread holds, under skip | empty and nothing created; held during both, released after; nothing saved, no `afterSave`, lock released; empty at once and unchanged |

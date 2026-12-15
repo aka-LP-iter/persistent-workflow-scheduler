@@ -8,6 +8,7 @@ import com.kjhaveri.scheduler.domain.ErrorCode;
 import com.kjhaveri.scheduler.domain.IdRules;
 import com.kjhaveri.scheduler.domain.Run;
 import com.kjhaveri.scheduler.domain.RunRepository;
+import com.kjhaveri.scheduler.domain.RunRepository.LockMode;
 import com.kjhaveri.scheduler.domain.RunStatus;
 import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.StepStatus;
@@ -20,7 +21,6 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
 /** Starts runs, claims and completes their steps, and reads their summary. Every access to an existing run goes through its lock (D-003). */
@@ -82,7 +82,7 @@ public class RunService {
      * @return in claim order; empty when nothing is runnable
      */
     public List<ClaimedStep> claim(String runId, String workerId, Integer maxCount) {
-        if (repository.findLock(runId).isEmpty()) {
+        if (!repository.exists(runId)) {
             throw runNotFound();
         }
         IdRules.checkWorkerId(workerId);
@@ -121,7 +121,7 @@ public class RunService {
      * line per step its final failure blocked, in walk order, with that step's own empty worker and attempt 0 (D-062).
      */
     public CompletionOutcome complete(String runId, String stepId, String workerId, Integer attemptNumber, String result) {
-        if (repository.findLock(runId).isEmpty()) {
+        if (!repository.exists(runId)) {
             throw runNotFound();
         }
         IdRules.checkWorkerId(workerId);
@@ -151,55 +151,40 @@ public class RunService {
         return new Run(runIds.next(), requestId, definition);
     }
 
-    /** How to take a run's lock: wait for it, or skip the run when another thread holds it (D-063). */
-    private enum LockMode { WAIT, SKIP }
-
     /**
-     * The only way to change a run: load, change and save under its lock (D-051). Saves even if nothing changed.
-     * Then logs the change's transition lines, still under the lock, so a run's lines are in the order its
-     * changes were applied (D-061). A rejected change saves and logs nothing.
+     * The only way to change a run: the repository applies the change and saves the run under its lock (D-051).
+     * Saves even if nothing changed. Then logs the change's transition lines, still under the lock, so a run's lines
+     * are in the order its changes were applied (D-061). A rejected change saves and logs nothing.
      *
      * @return empty only under {@link LockMode#SKIP}, when the run is busy or unknown
      */
     private <T> Optional<T> changeRun(
             String runId, LockMode mode, Function<Run, T> change, Function<T, List<String>> logLines) {
-        return withRunLock(runId, mode, run -> {
-            T result = change.apply(run);
-            repository.save(run);
-            for (String line : logLines.apply(result)) {
+        Optional<T> result = repository.update(runId, mode, change, applied -> {
+            for (String line : logLines.apply(applied)) {
                 log.info("{}", line);
             }
-            return result;
         });
+        return orNotFound(result, mode);
     }
 
     /**
-     * Does not save, so it is for reading only; changes go through {@link #changeRun} (D-051).
+     * Saves nothing, so it is for reading only; changes go through {@link #changeRun} (D-051).
      * Under {@link LockMode#WAIT} an unknown run is {@code RUN_NOT_FOUND}; under {@link LockMode#SKIP} it, like a
      * run whose lock another thread holds, gives an empty result without waiting.
      *
      * @return empty only under {@link LockMode#SKIP}
      */
-    private <T> Optional<T> withRunLock(String runId, LockMode mode, Function<Run, T> operation) {
-        Optional<Lock> found = repository.findLock(runId);
-        if (found.isEmpty()) {
-            if (mode == LockMode.SKIP) {
-                return Optional.empty();
-            }
+    private <T> Optional<T> withRunLock(String runId, LockMode mode, Function<Run, T> query) {
+        return orNotFound(repository.read(runId, mode, query), mode);
+    }
+
+    /** Under WAIT the repository gives empty only for an unknown run. */
+    private static <T> Optional<T> orNotFound(Optional<T> result, LockMode mode) {
+        if (result.isEmpty() && mode == LockMode.WAIT) {
             throw runNotFound();
         }
-        Lock lock = found.get();
-        if (mode == LockMode.WAIT) {
-            lock.lock();
-        } else if (!lock.tryLock()) {
-            return Optional.empty();
-        }
-        try {
-            // Runs are never removed, so a run with a lock is always found.
-            return Optional.of(operation.apply(repository.findById(runId).orElseThrow(RunService::runNotFound)));
-        } finally {
-            lock.unlock();
-        }
+        return result;
     }
 
     private static DomainException runNotFound() {

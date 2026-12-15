@@ -140,9 +140,9 @@ curl -s -X POST localhost:8080/runs/run-1/steps/load-model/completions -H 'Conte
 ```
 
 ## Storage choice
-**In memory** (D-002), behind two repository interfaces in `domain`: `WorkflowDefinitionRepository` and `RunRepository`. The in-memory implementations in `persistence` are the only storage code, so a database adapter replaces them without touching the domain or the API. State is lost on restart, and only one instance can run at a time.
+**In memory** (D-002), behind two repository interfaces in `domain`: `WorkflowDefinitionRepository` and `RunRepository`. The in-memory implementations in `persistence` are the only storage code, so a database adapter replaces them without touching the domain, the services or the API. The store owns the run lock: `RunRepository.read` and `update` run the caller's work while holding it, which a database does with a transaction. A run is saved as plain values with `Run.snapshot()` and rebuilt with `Run.restore`, which rejects any state the rules could not have produced. A test-only store that keeps nothing but snapshots runs the service unchanged (D-072). State is lost on restart, and only one instance can run at a time.
 
-**How claims and updates stay safe with many workers today.** A run is one aggregate with one lock (D-003), stored with the run (D-057). Every change is load → apply a domain method → save, inside that lock, so a claim or completion is atomic for its run: no step is claimed twice and no update is lost. Runs never share a lock, so workers on different runs never wait for each other. Starting a run is idempotent even under simultaneous duplicate requests, through an atomic put-if-absent on the `(workflowName, requestId)` key. Claiming from any run uses `tryLock` and skips a busy run instead of waiting (D-058). Multi-threaded tests prove each of these.
+**How claims and updates stay safe with many workers today.** A run is one aggregate with one lock (D-003), held by the store (D-072). Every change is load → apply a domain method → save, inside that lock, so a claim or completion is atomic for its run: no step is claimed twice and no update is lost. Runs never share a lock, so workers on different runs never wait for each other. Starting a run is idempotent even under simultaneous duplicate requests, through an atomic put-if-absent on the `(workflowName, requestId)` key. Claiming from any run uses `tryLock` and skips a busy run instead of waiting (D-058). Multi-threaded tests prove each of these.
 
 **With several instances** the per-process lock is no longer enough, so state and coordination move to PostgreSQL behind the same interfaces: the run lock becomes a row lock (`SELECT … FOR UPDATE` on the run), the idempotency key a unique constraint, run ids a sequence, and the ready set a partial index. Details and the schema: [`docs/design.md`](docs/design.md) §8.1.
 
@@ -177,7 +177,7 @@ The most significant ones; every active decision has its row in [`docs/tradeoffs
 | Choice | Gives up | In production |
 |---|---|---|
 | In-memory storage behind ports (D-002) | Durability, more than one instance; runs are never removed | PostgreSQL adapters behind the same ports; archive finished runs |
-| One lock per run (D-003, D-057) | Works in one process only; operations on one run wait for each other | Row lock on the run |
+| One lock per run, held by the store (D-003, D-072) | Works in one process only; operations on one run wait for each other | Row lock on the run |
 | Run fails only when nothing can progress (D-004) | Clients learn of a lost run later than at the first failure | Alert on the first failed step |
 | Immediate retry (D-010) | A struggling dependency is hit again at once | Backoff with jitter, as a next-eligible time per step |
 | No timeouts or leases (D-018) | A vanished worker leaves its step and run unfinished | Leases with heartbeats |
@@ -188,7 +188,7 @@ The most significant ones; every active decision has its row in [`docs/tradeoffs
 ## Production evolution
 Short answers to the exercise's follow-up questions. The full design is in [`docs/design.md`](docs/design.md) §8.
 
-**Making claims safe across several instances** (§8.1). Move state into PostgreSQL behind the same repository interfaces; the domain code does not change. A change becomes a transaction that locks the run's row (`SELECT … FOR UPDATE`), applies the same domain method and writes the changed rows. Idempotent start becomes `INSERT … ON CONFLICT DO NOTHING` on a unique `(workflow_name, request_id)`, and the ready set a partial index on runnable steps. A claim from any run picks its run with `FOR UPDATE SKIP LOCKED`, the database form of today's `tryLock`. Sticky routing or a Redis lock in front of memory would still lose state on a crash.
+**Making claims safe across several instances** (§8.1). Move state into PostgreSQL behind the same repository interfaces; the domain code does not change. A change becomes a transaction inside the adapter's `update`: it locks the run's row (`SELECT … FOR UPDATE`), loads it with `Run.restore`, applies the same domain method and writes the changed rows from `Run.snapshot()`. Idempotent start becomes `INSERT … ON CONFLICT DO NOTHING` on a unique `(workflow_name, request_id)`, and the ready set a partial index on runnable steps. A claim from any run picks its run with `FOR UPDATE SKIP LOCKED`, the database form of today's `tryLock`. Sticky routing or a Redis lock in front of memory would still lose state on a crash.
 
 **Persisting state and recovering after a crash** (§8.2). With every change committed in a transaction, state survives a restart. The remaining gap is a worker that dies holding a claim: each claim gets a lease, workers extend it with heartbeats, and an expired lease counts as a failed attempt, so a step that keeps crashing workers ends `failed` instead of looping. The `attemptNumber` check already acts as a fencing token: a slow worker returning after its step was re-claimed is rejected with `ATTEMPT_MISMATCH`.
 
@@ -204,12 +204,12 @@ Also designed but not built: updating definitions through versions (§8.5), and 
 - Counts and timings in this README are snapshots, measured when it was written.
 
 ## Tests and quality
-- **805 tests**, all green. Each test-plan row has at least one test named after its ID, for example `@DisplayName("T-21 …")`, so [`docs/test-plan.md`](docs/test-plan.md) maps every rule to the test that proves it.
+- **841 tests**, all green. Each test-plan row has at least one test named after its ID, for example `@DisplayName("T-21 …")`, so [`docs/test-plan.md`](docs/test-plan.md) maps every rule to the test that proves it.
 - **Domain logic** is tested with plain JUnit 5, no Spring context. **API tests** use MockMvc for status codes and bodies; container-level errors use a real Tomcat.
 - **Acceptance:** `AcceptanceScenarioTest` sends the exercise's example bodies byte for byte and checks every response, then runs the lifecycle to the end, in both a success and a failure variant.
 - **Concurrency** is tested with real threads behind a `CountDownLatch` start gate: simultaneous starts with one `requestId`, claims, completions, claims from any run, and a mixed stress test. A randomized test replays 200 seeds and checks the run's invariants after every operation.
 - **Architecture:** an ArchUnit test keeps `domain` free of anything outside `java.*`, stops `api` calling `persistence`, and lets only each store's owning service use it.
-- **Coverage gate:** JaCoCo fails `./mvnw test` if `domain` line coverage drops below 90 % (measured 99.72 %).
+- **Coverage gate:** JaCoCo fails `./mvnw test` if `domain` line coverage drops below 90 % (measured 99.77 %).
 - **Performance sanity** (T-107; service level, dev Mac, measured at slice 06 close): claim and complete p99 ≤ 6 µs, summary 19 µs, a failure that blocks 999 steps 550 µs, a claim from any run over 1,000 ready runs 133 µs (503 µs with 10,000 finished runs). The target is under 50 ms.
 
 ## Project layout and docs

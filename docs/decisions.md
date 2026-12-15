@@ -440,7 +440,7 @@ Format:
 - Affects: AGENTS.md (design rules), design.md §1 and §2, test-plan.md (T-54), slices.md (03), tradeoffs.md
 
 ## D-057: A run's lock is stored with the run
-- Status: Active
+- Status: Superseded by D-072
 - Made in: between slices 02 and 03
 - Context: Supersedes D-044. A run's data was spread over three maps: `RunLocks`, the runs by id, and the idempotency index. D-044 had to make sure the lock existed before the run became visible. Under D-056, the lock is the Run platform's data.
 - Decision: `InMemoryRunRepository` keeps one entry per run, holding the run and its lock, created together inside the idempotent `createIfAbsent`. `RunRepository.findLock(runId)` returns the lock. `RunService` still takes and releases it, so locking stays in the application layer. An unknown `runId` has no entry, so it gets `404 RUN_NOT_FOUND` and nothing is created. `RunLocks` is removed. Built in slice 03, which changes `RunService` anyway (D-051).
@@ -578,3 +578,15 @@ Format:
 - Trade-off: The counters can only be read in-process (tests, a debugger) until a registry is exposed. `RunService` takes a `MeterRegistry`, so every hand-built `RunService` in tests passes a `SimpleMeterRegistry`.
 - In production: Expose them through a Prometheus registry behind the management port, and alert on the ratio of failed to claimed steps.
 - Affects: spec.md NFR-16, design.md §7, test-plan.md T-108, tradeoffs.md
+
+## D-072: The run store runs work under the run's lock, and a run can be saved and rebuilt from plain values
+- Status: Active
+- Made in: 08-run-restore (post-submission evaluation)
+- Context: Supersedes D-057. An evaluation of the finished exercise found that a database adapter could not be added "without touching the domain", as design §3 and §8.1 and the README claimed. `Run` had only a constructor for a new run and `StepState` is package-private, so code in `persistence` could not rebuild a run from stored rows. And the port handed out a `java.util.concurrent.locks.Lock` for `RunService` to take, which does not map onto a row lock: `SELECT … FOR UPDATE` lasts as long as a transaction, which the adapter must open and close around the work.
+- Decision:
+  - `Run.snapshot()` returns a `RunSnapshot`: `runId`, `requestId`, the definition, `version`, and per step its `status`, `attemptCount` and `lastWorkerId`, sorted by `stepId`. `Run.restore(RunSnapshot)` rebuilds an equal run. The ready set and the unmet dependency counts are worked out from the statuses (I-10, I-11), so they are never stored. `restore` first checks the stored state could have been reached: exactly the definition's steps, I-1 to I-6, a worker exactly when there is an attempt, `failed` only with no attempts left, `blocked` only with a failed or blocked dependency. Otherwise it throws `IllegalArgumentException` naming the run: a corrupt store, not a client error.
+  - `RunRepository` replaces `findById`, `findLock` and `save` with `exists(runId)`, `read(runId, mode, query)` and `update(runId, mode, change, afterSave)`. The adapter holds the run's lock for the whole call, so locking moves from `RunService` into the store. `update` saves after `change` returns and then calls `afterSave` still under the lock, which keeps the log order of D-061; a `change` that throws saves nothing. The wait and skip modes of D-063 become `RunRepository.LockMode`.
+  - `InMemoryRunRepository` keeps the run and its lock in one entry, created together (unchanged from D-057), and still stores runs by reference, so it never calls `snapshot` or `restore`. Its `findLock` is no longer on the port: tests use it to make a run busy.
+- Trade-off: `RunService` can no longer see or hold a lock, so it cannot hold two runs at once; nothing needs to. `restore` checks every step on every load, which is O(steps + dependencies) per call; the in-memory store does not pay it. `findLock` is public on the in-memory class for tests only. Proved by a test-only store that keeps only snapshots and runs `RunService` unchanged (T-115), not by a real database adapter.
+- In production: The PostgreSQL adapter implements `read` and `update` as a transaction: `SELECT … FOR UPDATE` (or `SKIP LOCKED` under skip), load the rows into `Run.restore`, apply, write `Run.snapshot()` back, commit (design §8.1).
+- Affects: design.md §2, §3, §4 and §8.1, test-plan.md (T-48, T-113 to T-116), slices.md (08), tradeoffs.md, README.md

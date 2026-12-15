@@ -46,8 +46,7 @@ class RunServiceCompleteTest {
     void unknownRun() {
         assertRejected(() -> runService.complete("run-404", "a", "w1", 1, "success"), ErrorCode.RUN_NOT_FOUND);
 
-        assertThat(repository.findLock("run-404")).isEmpty();
-        assertThat(repository.findById("run-404")).isEmpty();
+        assertThat(repository.exists("run-404")).isFalse();
     }
 
     @Test

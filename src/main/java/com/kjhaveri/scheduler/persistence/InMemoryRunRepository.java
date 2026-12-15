@@ -11,9 +11,14 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Keeps runs in memory, each with its lock; they are lost on restart (D-002, D-057). */
+/**
+ * Keeps runs in memory, each with its lock; they are lost on restart (D-002, D-057). Runs are kept by reference,
+ * so a change is stored as soon as it is applied, and saving needs no copy (D-072).
+ */
 @Repository
 public class InMemoryRunRepository implements RunRepository {
 
@@ -34,8 +39,8 @@ public class InMemoryRunRepository implements RunRepository {
     }
 
     @Override
-    public Optional<Run> findById(String runId) {
-        return Optional.ofNullable(entriesById.get(runId)).map(RunEntry::run);
+    public boolean exists(String runId) {
+        return entriesById.containsKey(runId);
     }
 
     @Override
@@ -44,16 +49,43 @@ public class InMemoryRunRepository implements RunRepository {
     }
 
     @Override
+    public <T> Optional<T> read(String runId, LockMode mode, Function<Run, T> query) {
+        return withLock(runId, mode, query);
+    }
+
+    @Override
+    public <T> Optional<T> update(String runId, LockMode mode, Function<Run, T> change, Consumer<T> afterSave) {
+        return withLock(runId, mode, run -> {
+            T result = change.apply(run);
+            // Stored already: the entry holds this very object.
+            afterSave.accept(result);
+            return result;
+        });
+    }
+
+    /**
+     * Not part of the port: lets tests hold a run's lock, to make the run busy, or check who holds it.
+     * Never creates anything: empty for an unknown id.
+     */
     public Optional<Lock> findLock(String runId) {
         return Optional.ofNullable(entriesById.get(runId)).map(RunEntry::lock);
     }
 
-    /** Runs are stored by reference, so the changes are already here; this only checks the caller's run is ours. */
-    @Override
-    public void save(Run run) {
-        RunEntry entry = entriesById.get(run.runId());
-        if (entry == null || entry.run() != run) {
-            throw new IllegalStateException("Only a run loaded from this repository can be saved");
+    private <T> Optional<T> withLock(String runId, LockMode mode, Function<Run, T> operation) {
+        RunEntry entry = entriesById.get(runId);
+        if (entry == null) {
+            return Optional.empty();
+        }
+        Lock lock = entry.lock();
+        if (mode == LockMode.WAIT) {
+            lock.lock();
+        } else if (!lock.tryLock()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(operation.apply(entry.run()));
+        } finally {
+            lock.unlock();
         }
     }
 
