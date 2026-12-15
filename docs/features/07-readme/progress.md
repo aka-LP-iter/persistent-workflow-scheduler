@@ -5,9 +5,9 @@ Updated by the implement session after every step, so a new session can resume.
 No test-plan rows in this slice. "Verification" replaces "Tests written" (see plan.md).
 
 ## Phase 1: Run instructions, layout and docs map
-- [ ] Verification first: fresh clone in the scratchpad, commands run with and without `JAVA_HOME`
-- [ ] README sections 1, 2, 10, 11 written (test count and coverage measured fresh)
-- [ ] `./mvnw test` green
+- [x] Verification first: fresh clone in the scratchpad, commands run with and without `JAVA_HOME` (without: macOS "Unable to locate a Java Runtime"; with: 805 green, `-Dtest=RunClaimTest` 25 green, health `{"groups":["liveness","readiness"],"status":"UP"}` on 8080)
+- [x] README sections 1, 2, 10, 11 written (test count and coverage measured fresh: 805 tests, 48 classes, `domain` lines 360 of 361 = 99.72 %)
+- [x] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
 ## Phase 2: API and walk-through
@@ -32,7 +32,7 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Not started.
+- Phase 1 done. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
 
 ## Deviations from plan
 - None.
