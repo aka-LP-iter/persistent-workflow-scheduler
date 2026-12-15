@@ -1,4 +1,4 @@
-# Status: updated at close of slice 06-hardening
+# Status: updated at close of slice 07-readme
 
 Rewritten at the close of every slice. Keep it to about one page.
 
@@ -12,8 +12,9 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 04 | complete | ✅ done | `slice-04` |
 | 05 | blocking-run-status | ✅ done | `slice-05` |
 | 05b | claim-any-run | ✅ done | `slice-05b` |
-| 06 | hardening | ✅ done (PR open, tag on merge) | `slice-06` (on merge) |
-| 07 | readme | ⏭ next | — |
+| 06 | hardening | ✅ done | `slice-06` |
+| 07 | readme | ✅ done (PR open, tag on merge) | `slice-07` (on merge) |
+| — | none planned | ⏭ all slices in `docs/slices.md` done | — |
 
 ## Pinned versions
 - Java: 21. Homebrew `openjdk@21` 21.0.13.1, not on the default PATH. Run `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
@@ -25,6 +26,8 @@ Rewritten at the close of every slice. Keep it to about one page.
 - Tomcat: 11.0.27 (through Boot). `ContainerErrorReportValve` depends on it (D-070).
 
 ## Codebase map
+`README.md` (slice 07): quick start, API, curl walk-through, storage choice, assumptions, trade-offs, production evolution. It mirrors `tradeoffs.md`, spec §2 and §4, and design §8; keep them in step.
+
 Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - `domain/`:
   - Definitions: `WorkflowDefinition`, `StepDefinition`, and the unvalidated `WorkflowDefinitionDraft`, `StepDefinitionDraft`.
@@ -56,12 +59,13 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`, `POST /claims`, `POST /runs/{runId}/steps/{stepId}/completions`.
 
 ## Known gaps and deferred work
-- State is in memory only (D-002); no leases or timeouts (D-018). Both are for the README's production section (design §8).
-- `GET /workflows/a;b` answers as for `a` (Spring strips matrix parameters): GitHub issue labelled `deferred`; slice 07 states it in the README.
-- Slice 06 review should-fix S-2 was settled in D-069's text; nits N-1 to N-7 are listed on the slice 06 pull request.
-- Slice 07: the README must state that the assessment's claim order rule is per run (slice 05b review N-4; GitHub issue labelled `deferred`).
+- State is in memory only (D-002); no leases or timeouts (D-018). The README's production section says what replaces them (design §8).
+- `GET /workflows/a;b` answers as for `a` (Spring strips matrix parameters): issue #18, labelled `deferred`; stated in the README as known behaviour.
+- Claim order across runs (issue #16): now stated in the README and `tradeoffs.md`; the issue can be closed once slice 07 is merged.
+- `docs/spec.md` §7 claims `design.md` covers every out-of-scope item; it has nothing on cancelling runs or a UI (slice 07 open issue, GitHub issue labelled `deferred`).
+- Slice 07 review should-fix S-1, S-2 and nits N-1, N-3 (README wording) are listed on the slice 07 pull request.
 - Listing for a claim from any run grows with runs ever started (D-063): 10,000 finished runs make it about 3 to 4 times slower (T-107, still well under NFR-9). Recorded, not tuned.
 - Out-of-scope items are listed in spec §7.
 
 ## Next step
-After the slice 06 PR is merged and tagged, start slice 07 in a fresh Claude Code session: `/research-slice 07-readme`. Read `docs/features/06-hardening/handoff.md` first.
+All planned slices are done. After the slice 07 PR is merged and tagged, the exercise is ready to submit. Any further work (the open `deferred` issues) starts in a fresh session from `main`, with its own branch and, if it changes behaviour, a new decision entry. Read `docs/features/07-readme/handoff.md` first.

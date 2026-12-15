@@ -29,10 +29,10 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - [x] Second fresh clone (at `7dc92cf`): every command and curl example run top to bottom: 805 green, `-Dtest=RunClaimTest` 25 green, coverage report present, health UP, 13 of 13 curl examples match
 - [x] Length and diff scope checked: 234 lines (under the 250 to 350 budget, see Deviations); diff against `main` also shows `docs/tradeoffs.md` (+1 line), which is the research-phase row approved by the human (`7d789b0`), not a change of this phase
 - [x] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Committed: `39fb262`
 
 ## Notes for a resuming session
-- All four phases done. Ready for `/review-slice 07-readme`. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
+- All four phases done and reviewed (`review.md`, no must-fix). Slice closed.
 
 ## Deviations from plan
 - README is 234 lines, below the plan's 250 to 350 line budget. Every checklist item is covered; padding to reach the lower bound would work against the assessment's "short README". Accepted by the human (2026-12-15).
