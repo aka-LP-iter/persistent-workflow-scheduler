@@ -18,16 +18,19 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: `ConcurrentDispatchTest` T-94, T-98
 - [x] `ConcurrentDispatchTest` green 3 runs in a row (13 tests each; the busy-run test checked to time out if `tryClaim` waits)
 - [x] `./mvnw test` green (515 tests). No production change needed.
-- [ ] Committed: `<hash>`
+- [x] Committed: `acb7b4a`
 
 ## Phase 4: `POST /claims`
-- [ ] Tests written: `DispatchApiTest` T-91 (A), T-95 (A), T-96 (A)
-- [ ] Code written: `DispatchController`, `DispatchedStepResponse`, `ClaimRequest` Javadoc
-- [ ] `./mvnw test` green
+- [x] Tests written: `DispatchApiTest` T-91 (A), T-95 (A), T-96 (A)
+- [x] Code written: `DispatchController`, `DispatchedStepResponse`, `ClaimRequest` Javadoc
+- [x] `./mvnw test` green (528 tests)
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
 - Plan approved 2026-12-15. D-063 (port `runIds()` and lock mode), D-064 (ties by `runId` as text) and D-065 (NFR-23 holds for claims that do not overlap) are in decisions.md.
 
 ## Deviations from plan
-- None yet.
+- None. Two small choices inside the plan, for the review:
+  - `DispatchService` reads each listed run's `lastServed` once into a private `Turn` record before sorting, so a concurrent claim changing `lastServed` cannot break the comparator's contract mid-sort. The comparator is still the private static one the plan names.
+  - Test helpers added in `application` tests: `RunLockHolder` (holds a run lock on a helper thread, used by T-94 in two classes) and `LogCapture` (captures `RunService` log lines).
+- For `/close-slice`: `RunIdSequenceTest`'s comment says it is "the only API test that expects exact run ids"; `DispatchApiTest` now does too. Left unchanged (outside the phase's listed changes).
