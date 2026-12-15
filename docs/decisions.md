@@ -456,3 +456,21 @@ Format:
 - Trade-off: Each claim from any run looks at every run, finished ones included, instead of the head of a queue: O(R) short lock attempts for R runs. A run busy with another operation is skipped for that claim, so the no-idle guarantee holds when nothing else runs at the same moment. Turns ignore run size and priority. Workers still poll when nothing is ready.
 - In production: The `ready_step` partial index answers which runs have work. Dispatch's own `run_turn` table holds `last_served_at`. `FOR UPDATE SKIP LOCKED` does what `tryLock` does (design §8.1). Long polling on the Run platform's "step became runnable" event replaces empty polls (design §8.6).
 - Affects: spec.md §1 and §2.8 and R-8 and NFR-2 and NFR-9 and NFR-22 and NFR-23 and §7, state-machine.md §4 and §5, design.md §1 and §2 and §4 and §5 and §8, test-plan.md (T-91 to T-98, T-103, T-104, T-107), slices.md (05b, 06), tradeoffs.md
+
+## D-059: A claim checks the run before its input
+- Status: Active
+- Made in: 03-claim (research review)
+- Context: Spec §2.3 lists the claim errors but not which wins, for example for an unknown run with a blank `workerId`.
+- Decision: The run exists (`404 RUN_NOT_FOUND`) → `workerId` is present (`400 WORKER_ID_REQUIRED`) → `workerId` is not too long (`400 ID_TOO_LONG`) → `maxCount` is present and at least 1 (`400 INVALID_MAX_COUNT`). The first failure wins. The checks run before the run lock is taken. This matches D-017 and D-049. A body that cannot be parsed is still `400 MALFORMED_REQUEST` first.
+- Trade-off: One problem per request, and the answer reveals whether a run exists.
+- In production: Check authorization first.
+- Affects: spec.md §2.3, test-plan.md T-47 and T-48, slices.md (03-claim), tradeoffs.md
+
+## D-060: A run's version goes up once per change, inside the run
+- Status: Active
+- Made in: 03-claim (research review)
+- Context: D-002 gives `Run` a `version` for later optimistic locking, but no doc says when it changes.
+- Decision: Each `Run` method that changes state adds 1 to `version` once per call, and only if it changed something. A claim that returns `[]` leaves it unchanged. `RunService` never sets it. A database adapter remembers the version it loaded and compares against that when it writes.
+- Trade-off: Each new changing method must remember to bump the version; a test per method checks it. The version has no reader in the in-memory service.
+- In production: `UPDATE workflow_run SET version = ? WHERE run_id = ? AND version = ?` with the loaded version, or ignored when the row lock (design §8.1) is used.
+- Affects: design.md §2 and §8.1, tradeoffs.md

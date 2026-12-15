@@ -3,9 +3,9 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Decision entries D-059 and D-060
-- [ ] D-059 and D-060 added to `decisions.md`
-- [ ] Affected docs updated: spec §2.3, test-plan T-47 and T-48, slices.md 03, design §2 and §8.1, tradeoffs.md
-- [ ] `./mvnw test` green (243, unchanged)
+- [x] D-059 and D-060 added to `decisions.md`
+- [x] Affected docs updated: spec §2.3, test-plan T-47 and T-48, slices.md 03, design §2 and §8.1, tradeoffs.md
+- [x] `./mvnw test` green (243, unchanged)
 - [ ] Committed: `<hash>`
 
 ## Phase 2: The lock lives with the run, and the ownership rule

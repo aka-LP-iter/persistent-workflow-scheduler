@@ -28,7 +28,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 03-claim: Claim runnable steps
 - **Delivers:** `ClaimOrder`, `unmetDependencies` and the ready set filled when a run is created, `Run.claim` taking steps from the ready set, `Run.hasRunnableSteps()` (D-054), `Run.version`, `RunRepository.save` and the one `RunService` method for changes (D-051), the lock stored with the run and `RunLocks` removed (D-057), the platform ownership ArchUnit rule (D-056), `POST /runs/{runId}/claims`, structured log line for T1.
-- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §1 (platforms), §2, §3, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-045, D-051, D-054, D-056, D-057.
+- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §1 (platforms), §2, §3, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-045, D-051, D-054, D-056, D-057, D-059.
 - **Tests:** T-40 to T-54.
 - **Not doing:** completion, retries, blocking, claim from any run (slice 05b). A claim on a finished run needs no special case: its ready set is empty (design §5, D-054). Slice 05 tests it (T-87).
 
