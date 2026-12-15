@@ -1,4 +1,4 @@
-# Status: updated at close of slice 03-claim
+# Status: updated at close of slice 04-complete
 
 Rewritten at the close of every slice. Keep it to about one page.
 
@@ -8,9 +8,9 @@ Rewritten at the close of every slice. Keep it to about one page.
 | 00 | skeleton | ✅ done | `slice-00` |
 | 01 | register | ✅ done | `slice-01` |
 | 02 | start-run | ✅ done | `slice-02` |
-| 03 | claim | ✅ done (PR open, tag on merge) | `slice-03` (on merge) |
-| 04 | complete | ⏭ next | — |
-| 05 | blocking-run-status | not started | — |
+| 03 | claim | ✅ done | `slice-03` |
+| 04 | complete | ✅ done (PR open, tag on merge) | `slice-04` (on merge) |
+| 05 | blocking-run-status | ⏭ next | — |
 | 05b | claim-any-run | not started | — |
 | 06 | hardening | not started | — |
 | 07 | readme | not started | — |
@@ -27,34 +27,37 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - `domain/`:
   - Definitions: `WorkflowDefinition`, `StepDefinition`, and the unvalidated `WorkflowDefinitionDraft`, `StepDefinitionDraft`.
   - Validation: `DefinitionValidator`, `CycleDetector`, `ValidationProblems`.
-  - Runs: `Run` (the aggregate: ready set, `claim`, `version`), `StepState` (package-private, T1), `StepStatus`, `RunStatus`, `RunSummary`.
+  - Runs: `Run` (the aggregate: ready set, reverse dependency map, `claim`, `complete`, `version`), `StepState` (package-private, T1 to T4 with guards), `StepStatus`, `RunStatus`, `RunSummary`.
+  - Completions: `CompletionResult` (`success` / `fail`), `CompletionOutcome`.
   - Claims: `ClaimOrder` (the claim order rule), `ClaimedStep`.
   - Id rules: `IdRules` (`checkRequestId`, `checkWorkerId`).
   - Ports: `WorkflowDefinitionRepository`, `RunRepository` (`createIfAbsent`, `findById`, `findLock`, `save`).
   - Errors: `ErrorCode` (business codes), `DetailCode` (spec §4.1, only in `details`), `ErrorDetail`, `DomainException`.
 - `application/`:
-  - `WorkflowService`, `RunService` (`startRun`, `getSummary`, `claim`; private `changeRun` and `withRunLock`), `StartedRun`.
+  - `WorkflowService`, `RunService` (`startRun`, `getSummary`, `claim`, `complete`; private `changeRun`, which saves and logs under the lock (D-061), and `withRunLock`), `StartedRun`.
   - `RunIdGenerator`, `TransitionLog` (both package-private).
 - `persistence/`: `InMemoryWorkflowDefinitionRepository`, `InMemoryRunRepository` (run and lock in one entry, D-057).
 - `api/`:
   - `WorkflowController`, `RegisterWorkflowRequest`, `WorkflowResponse`.
-  - `RunController`, `StartRunRequest`, `StartRunResponse`, `RunSummaryResponse`, `ClaimRequest`, `ClaimedStepResponse`, `StatusNames`.
+  - `RunController`, `StartRunRequest`, `StartRunResponse`, `RunSummaryResponse`, `ClaimRequest`, `ClaimedStepResponse`, `CompleteRequest`, `CompletionResponse`, `StatusNames`.
   - `ErrorResponse`, `ApiErrorCode` (HTTP-level codes), `GlobalErrorHandler` (the single status table).
   - `JacksonConfig` (strict JSON), `WebConfig` (JSON whatever the `Accept` header says).
-- Tests (`src/test/java/...`), 340, all green:
+- Tests (`src/test/java/...`), 447, all green:
   - `ArchitectureTest` (T-01, T-09, T-54)
-  - `domain/`: `DefinitionValidatorTest` (T-11 to T-23, T-26, T-27), `RunTest` (T-36), `IdRulesTest` (T-33, T-47), `RunClaimTest` (T-40 to T-45, T-50, T-52, T-53), `ClaimOrderTest` (T-41, T-50), `StepStateTest`; helpers `ReadinessOracle`, `TestWorkflows`
-  - `application/`: `ConcurrentStartRunTest` (T-35), `ConcurrentClaimTest` (T-49), `RunServiceClaimTest` (T-48), `RunServiceLockTest`, `TransitionLogTest`
+  - `domain/`: `DefinitionValidatorTest` (T-11 to T-23, T-26, T-27), `RunTest` (T-36), `IdRulesTest` (T-33, T-47), `RunClaimTest` (T-40 to T-45, T-50, T-52, T-53), `ClaimOrderTest` (T-41, T-50), `RunCompleteTest` (T-60 to T-70, T-74, T-75), `CompletionResultTest` (T-67), `StepStateTest`; helpers `ReadinessOracle`, `TestWorkflows`
+  - `application/`: `ConcurrentStartRunTest` (T-35), `ConcurrentClaimTest` (T-49), `ConcurrentCompleteTest` (T-72), `RunServiceClaimTest` (T-48), `RunServiceCompleteTest` (T-70), `RunServiceLogTest` (T-76), `RunServiceLockTest`, `TransitionLogTest`; helper `RecordingRunRepository`
   - `persistence/`: `InMemoryRunRepositoryTest` (T-48)
-  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37), `RunIdSequenceTest` (T-30, T-38), `ClaimApiTest` (T-46 to T-48, T-51), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
-- Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`.
+  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37), `RunIdSequenceTest` (T-30, T-38), `ClaimApiTest` (T-46 to T-48, T-51), `CompleteApiTest` (T-64 to T-71, T-73), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
+- Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`, `POST /runs/{runId}/steps/{stepId}/completions`.
 
 ## Known gaps and deferred work
-- Steps can be claimed but not completed (slice 04), so a claimed step stays `in_progress`. Run status is always `running` until slice 05. No claim from any run until slice 05b.
+- **`main` after slice 04 is not a finished run lifecycle. Do not tag a release or demo it before slice 05.** A step that fails for good leaves its dependents `pending` (not `blocked`), so such a run never finishes: claims return `[]` forever. Run status is always `running`, even when every step has succeeded. Both are slice 05 (T5, R-7).
+- No claim from any run until slice 05b.
 - Out-of-scope items are listed in spec §7.
 - Tracked as GitHub issues labelled `deferred`:
-  - Slice 04: order of `step_transition` log lines across threads (logged after the lock is released).
+  - Slice 05: `StepState.dependencySucceeded()` rejects a `blocked` dependent, so a late success in a diamond after a final failure will half-apply once T5 exists (review S-2 of slice 04).
   - Slice 06: body size limit (NFR-7) with a standard-body error, and the D-027 gaps; request context in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND`; an encoded `/` or `\` in a URL gets Tomcat's HTML page; measure line coverage of `domain` (NFR-19).
+- Resolved in slice 04: order of `step_transition` log lines across threads (D-061, issue #11).
 
 ## Next step
-After the slice 03 PR is merged and tagged, start slice 04 in a fresh Claude Code session: `/research-slice 04-complete`. Read `docs/features/03-claim/handoff.md` first.
+After the slice 04 PR is merged and tagged, start slice 05 in a fresh Claude Code session: `/research-slice 05-blocking-run-status`. Read `docs/features/04-complete/handoff.md` first.
