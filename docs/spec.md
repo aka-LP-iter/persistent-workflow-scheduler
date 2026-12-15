@@ -150,7 +150,7 @@ Responses:
   - `succeeded` when every step is `succeeded`;
   - `failed` when no step is `pending` or `in_progress` and at least one is `failed` or `blocked`;
   - otherwise `running`.
-- R-8: Claim from any run: ready runs take turns, one step per turn, least recently served first; a run never served comes first. Priority orders steps within a run only (D-058).
+- R-8: Claim from any run: ready runs take turns, one step per turn, least recently served first; a run never served comes first. Ties go by `runId` compared as text, so `run-10` comes before `run-2` (D-064). Priority orders steps within a run only (D-058).
 
 ## 4. Validation
 ### 4.1 Workflow definition (all errors collected into `details`)
@@ -219,8 +219,8 @@ How problems are reported (D-031, D-046):
 - NFR-9: Claim, complete and summary respond in under 50 ms at p99 for a workflow at the step limit. So does a claim from any run with 1,000 ready runs (D-058).
 
 **Work distribution** (D-058)
-- NFR-22: When some run has a runnable step and no other claim is running at the same time, a claim from any run returns at least one step. No worker waits while work exists.
-- NFR-23: No ready run starves: while a ready run waits, no other run gets two turns, unless the waiting run is busy with another operation at that moment.
+- NFR-22: When some run has a runnable step, no other claim is running at the same time, and no other operation holds that run's lock when the claim lists or tries it, a claim from any run returns at least one step. No worker waits while work exists (D-066).
+- NFR-23: No ready run starves: while a ready run waits, no other run gets two turns, unless another operation held the waiting run's lock when the claim listed the runs or tried it; such a run is left out for the rest of that claim, and goes first in the next (D-066). Guaranteed between claims from any run that do not overlap in time; overlapping claims may serve the same run more than once (D-065).
 
 **Durability**
 - NFR-10: None. State is in memory and lost on restart (D-002). README states this and the PostgreSQL path.

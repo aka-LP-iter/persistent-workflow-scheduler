@@ -4,6 +4,7 @@ import com.kjhaveri.scheduler.domain.Run;
 import com.kjhaveri.scheduler.domain.RunRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -35,6 +36,11 @@ public class InMemoryRunRepository implements RunRepository {
     @Override
     public Optional<Run> findById(String runId) {
         return Optional.ofNullable(entriesById.get(runId)).map(RunEntry::run);
+    }
+
+    @Override
+    public List<String> runIds() {
+        return List.copyOf(entriesById.keySet());
     }
 
     @Override

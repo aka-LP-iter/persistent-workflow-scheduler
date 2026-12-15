@@ -110,12 +110,12 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 |---|---|---|---|
 | T-91 | U+A | Two ready runs with 3 runnable steps each; one claim from any run with `maxCount` 4 | steps alternate run-1, run-2, run-1, run-2; each run's steps in claim order; each item carries its `runId` |
 | T-92 | U | Run A with 100 runnable steps, run B with 1; claims from any run with `maxCount` 1 | B's step is taken by the second claim (NFR-23) |
-| T-93 | U | Three ready runs: one never served, two served at different times; claims from any run with `maxCount` 1, repeated | the never-served run first, then the least recently served; ties by `runId` (R-8) |
+| T-93 | U | Three ready runs: one never served, two served at different times; claims from any run with `maxCount` 1, repeated | the never-served run first, then the least recently served; ties by `runId` as text, so `run-10` before `run-2` (R-8, D-064) |
 | T-94 | C | One run's lock held by another thread; another run drained between being listed and being claimed | both are passed over without waiting, and the claim takes from the next run (NFR-2) |
 | T-95 | A | No run has a runnable step; no runs at all | 200 `[]` |
 | T-96 | A | Blank `workerId`; 129 characters; `maxCount` missing, 0, -1; a body with a `runId` | same codes as T-46 and T-47; the `runId` is ignored (D-038) |
-| T-97 | U | Randomized, one thread: several runs, random claims from any run and completions | whenever some run has a runnable step, a claim from any run returns at least one step (NFR-22); while a ready run waits, no other run gets two turns (NFR-23) |
-| T-98 | C | Threads mixing claims from any run, claims within one run and completions across several runs | no step claimed twice; workers that loop until nothing is left finish every run |
+| T-97 | U | Randomized, one thread: several runs, random claims from any run and completions | whenever some run has a runnable step, a claim from any run returns at least one step (NFR-22); while a ready run waits, no other run gets two turns (NFR-23). One thread, because the guarantee is for claims that do not overlap (D-065) and no run is ever busy, so the busy-run exception (D-066) never applies |
+| T-98 | C | Threads mixing claims from any run, claims within one run and completions across several runs | no step claimed twice; workers that loop until nothing is left finish every run. Turn order is not checked, because claims overlap (D-065) |
 
 ## Slice 6: Acceptance and hardening
 | ID | Level | Case | Expected |

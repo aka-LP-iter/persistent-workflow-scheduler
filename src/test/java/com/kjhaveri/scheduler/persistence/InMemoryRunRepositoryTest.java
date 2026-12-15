@@ -76,6 +76,24 @@ class InMemoryRunRepositoryTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("D-063 runIds() is empty for a new store")
+    void runIdsEmpty() {
+        assertThat(repository.runIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("D-063 runIds() lists every stored run, and the list is unmodifiable")
+    void runIdsListsEveryRun() {
+        String first = create("r1");
+        String second = create("r2");
+
+        List<String> runIds = repository.runIds();
+
+        assertThat(runIds).containsExactlyInAnyOrder(first, second);
+        assertThatThrownBy(() -> runIds.add("run-x")).isInstanceOf(UnsupportedOperationException.class);
+    }
+
     private String create(String requestId) {
         return repository.createIfAbsent("wf", requestId, () -> new Run("run-" + requestId, requestId, WORKFLOW))
                 .runId();

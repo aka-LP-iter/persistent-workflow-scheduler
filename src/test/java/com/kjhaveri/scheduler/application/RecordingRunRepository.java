@@ -4,6 +4,7 @@ import com.kjhaveri.scheduler.domain.Run;
 import com.kjhaveri.scheduler.domain.RunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Supplier;
@@ -22,6 +23,11 @@ final class RecordingRunRepository implements RunRepository {
     @Override
     public Optional<Run> findById(String runId) {
         return delegate.findById(runId);
+    }
+
+    @Override
+    public List<String> runIds() {
+        return delegate.runIds();
     }
 
     @Override
