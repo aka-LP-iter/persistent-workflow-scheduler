@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/07-readme/research.md
 git_commit: 7d789b0
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: 07-readme (README and design write-up)
