@@ -53,6 +53,7 @@ None.
 - `Run.java:118-122`: likewise, T2 calls `state.succeed()` before `dependencySucceeded()`, which can still throw for an `in_progress` dependent or a count of 0 (`StepState.java:101-108`).
 - `InMemoryRunRepository` stores runs by reference (`src/main/java/com/kjhaveri/scheduler/persistence/InMemoryRunRepository.java:44-51`), so if one of these throws, the step is already `failed` (or `succeeded`) and some dependents may be `blocked`, with no `version++`, no log line, and a 500 to the client. That breaks state-machine §5 ("either applies all its changes or throws before applying any") and could break I-5.
 - All of these paths are impossible if the state machine is right, which is why they are assertions, so this is not a bug today. But slice 04's S-2 showed exactly this kind of "impossible" guard becoming reachable one slice later. And the code claims all-or-nothing in its javadoc (`Run.java:92-96`).
+- **Status: fixed after review** (`slice-05: fix review S-1`, tested by `RunCompleteAtomicityTest`). Line numbers above are from `ed713d1`.
 - Fix (small, domain only): in the T4 branch, run the walk read-only first (collect the ids to block and run the ready-set and status checks), then call `state.fail()` and `block()` on the collected steps. Alternatively, record in the handoff that §5 holds only for the D-017 checks, not for internal assertions, and add a sentence to state-machine §5. Either way it is the human's call; the first keeps the existing promise true.
 
 ## Nits

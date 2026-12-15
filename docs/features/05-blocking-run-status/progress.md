@@ -27,6 +27,12 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green (479 tests; concurrency tests run 3 times, all green)
 - [x] Committed: `3a23336`
 
+## Review fix S-1: all-or-nothing when an internal guard fails (state-machine §5)
+- [x] Tests written: `RunCompleteAtomicityTest` (T4 + T5 cascade and T2, each with a dependent forced into `in_progress`); both failed first, with `a` already changed
+- [x] Code written: `Run.complete` checks the guards of every step it will change before changing any. T5 is now a read-only walk (`dependentsToBlock`) and then `block()` on each step; T2 checks every dependent before `succeed()`. `StepState` gains `checkCanBlock()` and `checkCanCountDependencySucceeded()`; `Run` gains a package-private `stepState(id)` for tests
+- [x] `./mvnw test` green (481 tests; concurrency tests run 3 times, all green)
+- [x] Committed: see `git log` (`slice-05: fix review S-1`)
+
 ## Notes for a resuming session
 - `./mvnw test` needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21` on this Mac.
 
