@@ -25,7 +25,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-107
 - [x] Numbers recorded below
 - [x] `./mvnw test` green (740 tests)
-- [ ] Committed: `<hash>`
+- [x] Committed: `34b8d6a`
 
 ## Phase 5: Request body limit (D-067)
 - [ ] Decision D-067 approved and its Affects docs updated
@@ -85,7 +85,9 @@ Service level, no HTTP, full `./mvnw test` run on the dev Mac (Java 21), 2026-12
 
 ## Notes for a resuming session
 - Run tests with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
+- Phases 1 to 4 done; stopped before phase 5 for the question under Deviations.
 - Phase 1 done. `AcceptanceScenarioTest` has its own context key (an unused inline property), because the `model-publish` workflow it leaves in its last context would otherwise collide with `WorkflowApiTest`.
 
 ## Deviations from plan
+- **Open, asked the human before phase 5:** the plan (Decisions section, and the first box of phases 5, 6, 7 and 10) adds D-067 to D-071 to `decisions.md` and updates their Affects docs (spec, design, test-plan, tradeoffs) in each phase's commit, as AGENTS.md asks ("same commit"). The `/implement-slice` command says not to change spec, state-machine, design, test-plan or decisions in this phase; they go through `/close-slice`. Earlier slices put every decision in at close. Phases 1 to 4 needed no decision, so they are unaffected.
 - Phase 3, test detail only: a repeated completion in T-103 may also get `WORKER_MISMATCH` (the step was retried and claimed by another worker since), not only `STEP_NOT_IN_PROGRESS` or `ATTEMPT_MISMATCH` as the plan says. This follows from D-017's check order; the test accepts all three.
