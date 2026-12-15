@@ -89,7 +89,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-108 (`application/RunMetricsTest` 6 tests, `api/MetricsTest` 2 tests, one of them that `/actuator/metrics` stays unexposed); seen failing first (no such constructor)
 - [x] Code written: `application/RunMetrics`, `RunService` takes a `MeterRegistry` and records after `changeRun` returns in `claim`, `tryClaim` and `complete`. 12 hand-built `RunService`s in tests pass a `SimpleMeterRegistry` (the plan said 9; phases 3 and 4 added two, and one test class builds two)
 - [x] `./mvnw test` green (799 tests, coverage gate met), `ConcurrentStressTest` passed 3 times
-- [ ] Committed: `<hash>`
+- [x] Committed: `3e5d14d`
 
 ## Timing numbers (T-107)
 | Case | p50 | p99 |
