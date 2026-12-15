@@ -50,6 +50,8 @@ public class GlobalErrorHandler {
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),
             entry(ApiErrorCode.METHOD_NOT_ALLOWED, HttpStatus.METHOD_NOT_ALLOWED),
             entry(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+            // 400, not 413: NFR-7 and D-039 fix 400 for an oversized body (D-067).
+            entry(ApiErrorCode.BODY_TOO_LARGE, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR));
 
     static HttpStatus statusFor(ErrorCode code) {
@@ -76,6 +78,11 @@ public class GlobalErrorHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException exception) {
         return respond(ApiErrorCode.MALFORMED_REQUEST, MALFORMED_REQUEST_MESSAGE);
+    }
+
+    @ExceptionHandler(RequestBodyTooLargeException.class)
+    ResponseEntity<ErrorResponse> handleBodyTooLarge(RequestBodyTooLargeException exception) {
+        return respond(ApiErrorCode.BODY_TOO_LARGE, exception.getMessage());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
