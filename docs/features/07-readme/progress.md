@@ -22,17 +22,18 @@ No test-plan rows in this slice. "Verification" replaces "Tests written" (see pl
 - [x] README sections 5, 6, 7, 8, 9 written (plus one "Not built" line from spec §7)
 - [x] Every cited decision id is Active (24 of 24, checked by script against `decisions.md`); `/actuator/metrics` only named as not exposed
 - [x] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Committed: `7dc92cf`
 
 ## Phase 4: Final pass from a fresh clone
-- [ ] Placeholders removed, links checked
-- [ ] Second fresh clone: every command and curl example run top to bottom
-- [ ] Length 250 to 350 lines; diff touches only `README.md` and `docs/features/07-readme/*`
-- [ ] `./mvnw test` green
+- [x] Placeholders removed, links checked (9 relative `docs/` links exist; one in-page anchor `#api`)
+- [x] Second fresh clone (at `7dc92cf`): every command and curl example run top to bottom: 805 green, `-Dtest=RunClaimTest` 25 green, coverage report present, health UP, 13 of 13 curl examples match
+- [x] Length and diff scope checked: 234 lines (under the 250 to 350 budget, see Deviations); diff against `main` also shows `docs/tradeoffs.md` (+1 line), which is the research-phase row approved by the human (`7d789b0`), not a change of this phase
+- [x] `./mvnw test` green
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Phases 1 to 3 done; no placeholders left. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
+- All four phases done. Ready for `/review-slice 07-readme`. Other sections are placeholders (`_To be written (phase N)._`) until phase 4.
 
 ## Deviations from plan
-- None.
+- README is 234 lines, below the plan's 250 to 350 line budget. Every checklist item is covered; padding to reach the lower bound would work against the assessment's "short README". Human to confirm at review.
+- One line added beyond the plan's section list: "Not built" under Assumptions, from spec §7 (out of scope). No behaviour change.
