@@ -11,6 +11,7 @@ import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +43,7 @@ class ConcurrentStressTest {
 
     private final InMemoryRunRepository repository = new InMemoryRunRepository();
     private final WorkflowService workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
-    private final RunService runService = new RunService(workflowService, repository, new RunIdGenerator());
+    private final RunService runService = new RunService(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
     private final DispatchService dispatchService = new DispatchService(runService);
 
     /** One claimed attempt: what a worker may complete once. */

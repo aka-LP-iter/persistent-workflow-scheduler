@@ -6,6 +6,7 @@ import com.kjhaveri.scheduler.domain.StepStatus;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
@@ -40,7 +41,7 @@ class ConcurrentClaimTest {
                 .mapToObj(i -> new StepDefinitionDraft("s" + i, i % 7, 1, List.of()))
                 .toList();
         workflowService.register(new WorkflowDefinitionDraft(WORKFLOW, steps));
-        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator());
+        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator(), new SimpleMeterRegistry());
         runId = runService.startRun(WORKFLOW, "r1").runId();
     }
 

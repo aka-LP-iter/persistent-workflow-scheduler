@@ -8,6 +8,7 @@ import com.kjhaveri.scheduler.domain.StepStatus;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryRunRepository;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
@@ -197,7 +198,7 @@ class ConcurrentDispatchTest {
         Runnable afterListing = () -> { };
 
         ListingHookRunService(WorkflowService workflowService, RunRepository repository) {
-            super(workflowService, repository, new RunIdGenerator());
+            super(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
         }
 
         @Override

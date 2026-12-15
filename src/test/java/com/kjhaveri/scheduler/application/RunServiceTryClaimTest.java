@@ -5,6 +5,7 @@ import com.kjhaveri.scheduler.domain.RunSummary;
 import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class RunServiceTryClaimTest {
                 new StepDefinitionDraft("c", 1, 1, List.of("a")))));
         workflowService.register(new WorkflowDefinitionDraft("single", List.of(
                 new StepDefinitionDraft("a", 1, 1, List.of()))));
-        runService = new RunService(workflowService, repository, new RunIdGenerator());
+        runService = new RunService(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
     }
 
     @Test

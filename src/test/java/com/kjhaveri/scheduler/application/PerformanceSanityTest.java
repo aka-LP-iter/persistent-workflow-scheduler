@@ -1,5 +1,6 @@
 package com.kjhaveri.scheduler.application;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.kjhaveri.scheduler.domain.ClaimedStep;
@@ -43,7 +44,7 @@ class PerformanceSanityTest {
         savedLevel = runServiceLogger.getLevel();
         runServiceLogger.setLevel(Level.WARN);
         workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
-        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator());
+        runService = new RunService(workflowService, new InMemoryRunRepository(), new RunIdGenerator(), new SimpleMeterRegistry());
         dispatchService = new DispatchService(runService);
     }
 

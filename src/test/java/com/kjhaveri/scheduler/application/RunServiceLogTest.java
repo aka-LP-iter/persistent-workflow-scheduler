@@ -1,5 +1,6 @@
 package com.kjhaveri.scheduler.application;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
@@ -47,7 +48,7 @@ class RunServiceLogTest {
                 new StepDefinitionDraft("b", 2, 1, List.of("a")),
                 new StepDefinitionDraft("c", 1, 1, List.of("a")),
                 new StepDefinitionDraft("d", 1, 1, List.of("b", "c")))));
-        runService = new RunService(workflowService, repository, new RunIdGenerator());
+        runService = new RunService(workflowService, repository, new RunIdGenerator(), new SimpleMeterRegistry());
         runId = runService.startRun("wf", "r1").runId();
         appender.lock = (ReentrantLock) repository.findLock(runId).orElseThrow();
         appender.start();

@@ -81,14 +81,14 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green (791 tests, `All coverage checks have been met.`)
 - Note: JaCoCo's `check` prints the figure only when the rule fails; on success the build prints "All coverage checks have been met." and the figure is in `target/site/jacoco/index.html`. The plan's "prints the domain line coverage" is met that way, not by a printed number
 - Correction: the test counts given for phases 1 to 8 were summed from the Surefire report files; the phase 8 figure (793) also counted two scratch probe tests since deleted. Maven's own count after phase 9 is 791
-- [ ] Committed: `<hash>`
+- [x] Committed: `822fad4`
 
 ## Phase 10 (optional): Counters (D-071)
 - [x] Kept (human, 2026-12-15); done last, cut first if time runs short
 - [x] Decision D-071 approved (plan); entry and Affects docs deferred to `/close-slice` (see Deviations)
-- [ ] Tests written: T-108
-- [ ] Code written
-- [ ] `./mvnw test` green, `ConcurrentStressTest` passed 3 times
+- [x] Tests written: T-108 (`application/RunMetricsTest` 6 tests, `api/MetricsTest` 2 tests, one of them that `/actuator/metrics` stays unexposed); seen failing first (no such constructor)
+- [x] Code written: `application/RunMetrics`, `RunService` takes a `MeterRegistry` and records after `changeRun` returns in `claim`, `tryClaim` and `complete`. 12 hand-built `RunService`s in tests pass a `SimpleMeterRegistry` (the plan said 9; phases 3 and 4 added two, and one test class builds two)
+- [x] `./mvnw test` green (799 tests, coverage gate met), `ConcurrentStressTest` passed 3 times
 - [ ] Committed: `<hash>`
 
 ## Timing numbers (T-107)
@@ -105,7 +105,7 @@ Service level, no HTTP, full `./mvnw test` run on the dev Mac (Java 21), 2026-12
 
 ## Notes for a resuming session
 - Run tests with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
-- Phases 1 to 4 done. Decision docs go in at close (see Deviations).
+- All ten phases done. Decision docs go in at close (see Deviations).
 - Phase 1 done. `AcceptanceScenarioTest` has its own context key (an unused inline property), because the `model-publish` workflow it leaves in its last context would otherwise collide with `WorkflowApiTest`.
 
 ## Deviations from plan
