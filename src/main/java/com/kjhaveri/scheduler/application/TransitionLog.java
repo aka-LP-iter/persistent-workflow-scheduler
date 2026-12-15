@@ -14,12 +14,13 @@ final class TransitionLog {
     private TransitionLog() {
     }
 
+    /** A {@code null} workerId, for a step blocked by T5 that was never claimed, is written empty (D-062). */
     static String stepTransition(
             String runId, String stepId, String workerId, int attemptNumber, StepStatus from, StepStatus to) {
         return "event=step_transition"
                 + " runId=" + escape(runId)
                 + " stepId=" + escape(stepId)
-                + " workerId=" + escape(workerId)
+                + " workerId=" + (workerId == null ? "" : escape(workerId))
                 + " attemptNumber=" + attemptNumber
                 + " from=" + nameOf(from)
                 + " to=" + nameOf(to);

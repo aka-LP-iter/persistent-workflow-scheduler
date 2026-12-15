@@ -21,7 +21,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-// T-76, D-061: each transition is logged once, under the run's lock, before the call returns.
+// T-76, D-061: each transition is logged once, under the run's lock, before the call returns. T-81, T-88, D-062: T5.
 class RunServiceLogTest {
 
     private final RecordingRunRepository repository = new RecordingRunRepository();
@@ -36,6 +36,15 @@ class RunServiceLogTest {
         workflowService.register(new WorkflowDefinitionDraft("wf", List.of(
                 new StepDefinitionDraft("a", 2, 2, List.of()),
                 new StepDefinitionDraft("b", 1, 1, List.of()))));
+        workflowService.register(new WorkflowDefinitionDraft("chain", List.of(
+                new StepDefinitionDraft("a", 1, 1, List.of()),
+                new StepDefinitionDraft("b", 1, 1, List.of("a")),
+                new StepDefinitionDraft("c", 1, 1, List.of("b")))));
+        workflowService.register(new WorkflowDefinitionDraft("diamond", List.of(
+                new StepDefinitionDraft("a", 1, 1, List.of()),
+                new StepDefinitionDraft("b", 2, 1, List.of("a")),
+                new StepDefinitionDraft("c", 1, 1, List.of("a")),
+                new StepDefinitionDraft("d", 1, 1, List.of("b", "c")))));
         runService = new RunService(workflowService, repository, new RunIdGenerator());
         runId = runService.startRun("wf", "r1").runId();
         appender.lock = (ReentrantLock) repository.findLock(runId).orElseThrow();
@@ -77,6 +86,45 @@ class RunServiceLogTest {
         assertThat(exception).isNotNull();
         assertThat(exception.code()).isEqualTo(ErrorCode.WORKER_MISMATCH);
         assertThat(appender.lines).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-81 (log) chain a→b→c, a fails for good: a's failure line, then b and c pending→blocked, under the lock")
+    void blockedStepsLoggedAfterFailure() {
+        String chainRunId = startWatchedRun("chain");
+        runService.claim(chainRunId, "w1", 1);
+        appender.lines.clear();
+
+        runService.complete(chainRunId, "a", "w1", 1, "fail");
+
+        assertThat(appender.lines).containsExactly(
+                "event=step_transition runId=run-2 stepId=a workerId=w1 attemptNumber=1 from=in_progress to=failed",
+                "event=step_transition runId=run-2 stepId=b workerId= attemptNumber=0 from=pending to=blocked",
+                "event=step_transition runId=run-2 stepId=c workerId= attemptNumber=0 from=pending to=blocked");
+        assertThat(appender.heldLock).containsOnly(true);
+    }
+
+    @Test
+    @DisplayName("T-88 (log) diamond, a second final failure logs only its own line, none for the already blocked d")
+    void secondFailureLogsOnlyItsOwnLine() {
+        String diamondRunId = startWatchedRun("diamond");
+        runService.claim(diamondRunId, "w1", 1);
+        runService.complete(diamondRunId, "a", "w1", 1, "success");
+        runService.claim(diamondRunId, "w1", 2);
+        runService.complete(diamondRunId, "b", "w1", 1, "fail");
+        appender.lines.clear();
+
+        runService.complete(diamondRunId, "c", "w1", 1, "fail");
+
+        assertThat(appender.lines).containsExactly(
+                "event=step_transition runId=run-2 stepId=c workerId=w1 attemptNumber=1 from=in_progress to=failed");
+    }
+
+    /** Starts a second run of {@code workflowName} (run-2) and checks its lock instead. */
+    private String startWatchedRun(String workflowName) {
+        String newRunId = runService.startRun(workflowName, "r2").runId();
+        appender.lock = (ReentrantLock) repository.findLock(newRunId).orElseThrow();
+        return newRunId;
     }
 
     /** Records each line and whether the logging thread held the run's lock while writing it. */

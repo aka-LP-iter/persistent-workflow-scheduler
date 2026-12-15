@@ -20,6 +20,15 @@ class TransitionLogTest {
     }
 
     @Test
+    @DisplayName("D-062 a pending → blocked line for a never-claimed step has an empty workerId and attemptNumber 0")
+    void blockedStepLine() {
+        String line = TransitionLog.stepTransition("run-1", "b", null, 0, StepStatus.PENDING, StepStatus.BLOCKED);
+
+        assertThat(line).isEqualTo(
+                "event=step_transition runId=run-1 stepId=b workerId= attemptNumber=0 from=pending to=blocked");
+    }
+
+    @Test
     @DisplayName("D-045 line breaks and other control characters in a workerId are escaped, so the line stays one line")
     void controlCharactersEscaped() {
         String line = TransitionLog.stepTransition(

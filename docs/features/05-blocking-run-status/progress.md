@@ -16,10 +16,10 @@ Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 3: Log lines for blocked steps (D-062 option A, approved)
 - [x] D-062 added to `decisions.md`, Affects docs updated
-- [ ] Tests written: T-81 (log), T-88 (log), `TransitionLogTest`
-- [ ] Code written
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-81 (log), T-88 (log), `TransitionLogTest`
+- [x] Code written
+- [x] `./mvnw test` green
+- [x] Committed: `<hash>`
 
 ## Phase 4: API checks for finished runs
 - [ ] Tests written: T-84 (A), T-85 (A), T-87, T-89
