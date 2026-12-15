@@ -1,7 +1,9 @@
 package com.kjhaveri.scheduler.api;
 
+import com.kjhaveri.scheduler.application.LogValues;
 import com.kjhaveri.scheduler.domain.DomainException;
 import com.kjhaveri.scheduler.domain.ErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -25,6 +27,8 @@ import static java.util.Map.entry;
 public class GlobalErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalErrorHandler.class);
+
+    static final String ENDPOINT_NOT_FOUND_MESSAGE = "No endpoint for this method and path";
 
     static final String MALFORMED_REQUEST_MESSAGE =
             "Request body is not valid JSON, or has wrong types, repeated fields, or unknown fields where they are not allowed";
@@ -85,9 +89,10 @@ public class GlobalErrorHandler {
         return respond(ApiErrorCode.BODY_TOO_LARGE, exception.getMessage());
     }
 
+    /** A fixed message: the path is the client's, and a response never echoes client input (D-046, D-068). */
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorResponse> handleUnknownPath(NoResourceFoundException exception) {
-        return respond(ApiErrorCode.ENDPOINT_NOT_FOUND, "No endpoint for " + exception.getHttpMethod() + " /" + exception.getResourcePath());
+        return respond(ApiErrorCode.ENDPOINT_NOT_FOUND, ENDPOINT_NOT_FOUND_MESSAGE);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -106,16 +111,18 @@ public class GlobalErrorHandler {
     }
 
     /**
-     * Last resort for unexpected failures: generic message out, stack trace to the log only.
+     * Last resort for unexpected failures: generic message out; method, escaped path and stack trace to the log only
+     * (D-068).
      * Other Spring MVC exceptions (which carry their own 4xx status) are rethrown so Spring
      * keeps their status instead of turning a client error into a 500.
      */
     @ExceptionHandler(Exception.class)
-    ResponseEntity<ErrorResponse> handleUnexpected(Exception exception) throws Exception {
+    ResponseEntity<ErrorResponse> handleUnexpected(Exception exception, HttpServletRequest request) throws Exception {
         if (exception instanceof org.springframework.web.ErrorResponse) {
             throw exception;
         }
-        log.error("event=unexpected_error", exception);
+        log.error("event=unexpected_error method={} path={}",
+                request.getMethod(), LogValues.escape(request.getRequestURI()), exception);
         return respond(ApiErrorCode.INTERNAL_ERROR, "Unexpected server error");
     }
 

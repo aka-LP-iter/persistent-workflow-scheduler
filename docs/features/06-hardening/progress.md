@@ -33,13 +33,15 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Code written: `RequestBodyLimit`, `RequestBodyTooLargeException`, `BODY_TOO_LARGE` in `ApiErrorCode` and the table
 - [x] `./mvnw test` green (748 tests)
 - For close: T-105's expected result in test-plan.md becomes `400 BODY_TOO_LARGE, standard body` (D-067 Affects)
-- [ ] Committed: `<hash>`
+- [x] Committed: `3ce00f4`
 
 ## Phase 6: Error message and log context (D-068)
 - [x] Decision D-068 approved (plan); entry and Affects docs deferred to `/close-slice` (see Deviations)
-- [ ] Tests written: T-110
-- [ ] Code written
-- [ ] `./mvnw test` green
+- [x] Tests written: T-110 (three tests in `FrameworkErrorTest`, seen failing first: echoed path, no method or path in the log)
+- [x] Code written: fixed `ENDPOINT_NOT_FOUND` message, `unexpected_error method=… path=…`, escaping moved to public `application/LogValues`
+- [x] `./mvnw test` green (751 tests). No existing test expected the old message
+- [x] `grep` for request paths in `src/main`: only the escaped log line
+- For review: `METHOD_NOT_ALLOWED`'s message still names the request's method ("Method X is not supported…"). Tomcat only accepts token characters there, and it is outside D-068 (paths), so left as is
 - [ ] Committed: `<hash>`
 
 ## Phase 7: The `/error` path and the D-027 gaps (D-069)
