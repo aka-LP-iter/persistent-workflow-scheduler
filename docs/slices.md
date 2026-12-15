@@ -70,3 +70,10 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Read:** state-machine §4, §5; design §2, §3, §4, §8.1; decisions D-051, D-057, D-060, D-061, D-063.
 - **Tests:** T-113 to T-116.
 - **Not doing:** a real database adapter, behaviour changes visible through the API.
+
+## 09-presentation: Readable README and diagrams
+- **Goal:** make the submission quick to read and make the production scaling story explicit and visual, found by a post-submission evaluation.
+- **Delivers:** README reorganised around an at-a-glance table, Mermaid diagrams (example workflow, step state machine, worker flow, architecture, production topology, one claim in PostgreSQL), a "Scaling in production" section (today vs production per concern, staged path), the curl walk-through folded into `<details>`; Mermaid in place of the ASCII diagrams in design §1 and state-machine §2; a topology diagram opening design §8.
+- **Read:** README.md, design §1 and §8, state-machine §2, tradeoffs.md.
+- **Checklist:** every Mermaid block renders; every README anchor and file link resolves; every test class the README names exists and covers what it is credited with; no content dropped from the old README; no new behaviour claimed beyond design §8.
+- **Not doing:** code changes, decisions, new design. Docs presentation only.

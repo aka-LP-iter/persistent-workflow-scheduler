@@ -1,32 +1,141 @@
 # Persistent Workflow Scheduler
 
-A small backend service that stores workflow definitions (steps and the dependencies between them), starts runs, lets workers claim the steps that are ready, records each attempt's result with retries, and reports run summaries. It is a Spring Boot 4.2 HTTP service on Java 21, with in-memory storage behind repository interfaces. The exercise it answers is kept word for word in [`docs/assessment.md`](docs/assessment.md).
+A backend service that stores workflow definitions (steps and the dependencies between them), starts runs, lets workers claim the steps that are ready, records each attempt's result with retries, and reports run summaries.
+
+| | |
+|---|---|
+| **Stack** | Java 21, Spring Boot 4.2, Maven wrapper. No Docker, no database needed |
+| **Storage** | In memory, behind repository interfaces built so that a PostgreSQL adapter can replace it ([why](#storage-and-consistency-today)) |
+| **Scaling** | One instance today; many stateless instances over PostgreSQL in production ([how](#scaling-in-production)) |
+| **Quality** | 844 tests, every rule mapped to a test ID, 99.8 % domain line coverage, concurrency tests with real threads |
+| **Exercise** | Kept word for word in [`docs/assessment.md`](docs/assessment.md) |
+
+**Contents:** [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) · [API](#api) · [Walk-through](#walk-through) · [Storage and consistency today](#storage-and-consistency-today) · [**Scaling in production**](#scaling-in-production) · [Assumptions](#assumptions) · [Trade-offs](#trade-offs) · [Tests and quality](#tests-and-quality) · [Project layout and docs](#project-layout-and-docs)
+
+---
 
 ## Quick start
-**Requirements:** JDK 21, and network access the first time (the Maven wrapper downloads Maven 3.10.2 from Maven Central). Nothing else: no Docker, no database.
-
-If `java -version` does not show 21, point `JAVA_HOME` at a JDK 21 for the commands below. For example, with Homebrew on macOS:
-```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-```
+**Requirements:** JDK 21, plus network access the first time, when the Maven wrapper downloads Maven 3.10.2.
 
 ```bash
 git clone https://github.com/aka-LP-iter/persistent-workflow-scheduler.git
 cd persistent-workflow-scheduler
-./mvnw test                        # build and run all tests, plus the coverage check
+./mvnw test                        # build, run all tests and the coverage check
 ./mvnw spring-boot:run             # start the service on http://localhost:8080
 ```
 
-Check that it is up:
 ```bash
 curl -s localhost:8080/actuator/health
 # {"groups":["liveness","readiness"],"status":"UP"}
 ```
 
-Other commands:
-- One test class: `./mvnw test -Dtest=RunClaimTest`
-- Coverage report, written by `./mvnw test`: `target/site/jacoco/index.html`
-- On Windows, use `mvnw.cmd` instead of `./mvnw`.
+> [!TIP]
+> If `java -version` does not show 21, point `JAVA_HOME` at a JDK 21 first, for example `export JAVA_HOME=/opt/homebrew/opt/openjdk@21` with Homebrew on macOS. On Windows, use `mvnw.cmd`. Run one test class with `./mvnw test -Dtest=RunClaimTest`. The coverage report is at `target/site/jacoco/index.html`.
+
+---
+
+## How it works
+
+### A workflow is a graph of steps
+The exercise's example, `model-publish`. An arrow means "must succeed before". When several steps are ready, a worker gets the **higher priority first**, then the **smaller `stepId`**.
+
+```mermaid
+flowchart LR
+    LM["load-model<br/>priority 10 · 1 attempt"]
+    VS["validate-schema<br/>priority 9 · 2 attempts"]
+    WA["write-audit<br/>priority 5 · 1 attempt"]
+    PM["persist-metadata<br/>priority 8 · 1 attempt"]
+    PE["publish-event<br/>priority 7 · 1 attempt"]
+    LM --> VS
+    LM --> WA
+    VS --> PM
+    PM --> PE
+    WA --> PE
+```
+
+### Each step moves through five statuses
+A step is claimable only when all its dependencies have succeeded. A failure with attempts left puts the step back to `pending` at once. A final failure blocks every step downstream of it, transitively, in the same operation.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> pending
+    pending --> in_progress: claim (all dependencies succeeded)
+    in_progress --> succeeded: success
+    in_progress --> pending: fail, attempts left
+    in_progress --> failed: fail, no attempts left
+    pending --> blocked: a dependency failed or is blocked
+    succeeded --> [*]
+    failed --> [*]
+    blocked --> [*]
+```
+
+The **run status** is worked out from its steps on every read, never stored (D-004):
+
+| Run status | When |
+|---|---|
+| `succeeded` | every step `succeeded` |
+| `failed` | nothing can progress any more: no step `pending` or `in_progress`, and at least one `failed` or `blocked` |
+| `running` | anything else, so independent branches finish after a failure elsewhere |
+
+### Workers pull work
+Workers are plain HTTP clients. They claim steps, do the work, and report back. The `attemptNumber` returned by a claim must come back with the completion, so a late reply from an old attempt is rejected.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant S as Scheduler
+    W->>S: POST /runs/run-1/claims {workerId, maxCount}
+    S-->>W: [{stepId: "load-model", attemptNumber: 1}]
+    Note over W: does the work
+    W->>S: POST /runs/run-1/steps/load-model/completions {workerId, attemptNumber: 1, result}
+    S-->>W: step status and run status
+    Note over S: dependents whose dependencies have all succeeded become claimable
+```
+
+---
+
+## Architecture
+Dependencies point inward. `domain` is pure Java with no Spring, no clocks and no I/O, and an ArchUnit test enforces it. Each platform owns its data, and calls go one way: Dispatch → Run → Workflow (D-056).
+
+```mermaid
+flowchart TB
+    subgraph API["api: controllers, DTOs, GlobalErrorHandler"]
+        WC[WorkflowController]
+        RC[RunController]
+        DC[DispatchController]
+    end
+    subgraph APP["application: one service per platform"]
+        DS["DispatchService<br/>claim from any run"]
+        RS["RunService<br/>start, claim, complete, summary"]
+        WS["WorkflowService<br/>register, read"]
+    end
+    subgraph DOM["domain: pure logic"]
+        RUN["Run aggregate<br/>ready set, transitions, blocking"]
+        VAL["DefinitionValidator<br/>+ CycleDetector"]
+        PORTS[["RunRepository<br/>WorkflowDefinitionRepository"]]
+    end
+    subgraph PER["persistence: swappable adapters"]
+        MEM["In-memory today"]
+        PG["PostgreSQL in production"]
+    end
+    WC --> WS
+    RC --> RS
+    DC --> DS
+    DS --> RS --> WS
+    RS --> RUN
+    WS --> VAL
+    RS --> PORTS
+    WS --> PORTS
+    MEM -. implements .-> PORTS
+    PG -. implements .-> PORTS
+    style PG stroke-dasharray: 5 5
+```
+
+**One rule keeps every change consistent:** a run is one aggregate, and every change is *lock the run → apply one domain method → save*, inside the run's lock. A domain method checks every guard before it changes anything, so a rejected request never leaves a half-applied run.
+
+---
 
 ## API
 All requests and responses are JSON. Full contracts and every error code: [`docs/spec.md`](docs/spec.md) §2 and §4.2.
@@ -42,16 +151,26 @@ All requests and responses are JSON. Full contracts and every error code: [`docs
 | `POST /runs/{runId}/steps/{stepId}/completions` | Complete a claimed attempt with `success` or `fail` | `200`, the step's new state |
 | `GET /actuator/health` | Health check | `200` |
 
-Every error has the same body. `details` appears only when a definition is rejected, and lists every problem found (up to 100):
+**Errors** share one body. `details` appears only when a definition is rejected, and lists every problem found (up to 100):
 ```json
 { "code": "STEP_NOT_IN_PROGRESS", "message": "The step is not in progress" }
 ```
-Mostly: not found is `404`, bad input is `400`, and a conflict with current state is `409` (a name already registered, or a completion that doesn't match the current claim: wrong status, worker or attempt).
+
+| Status | Means | Examples |
+|---|---|---|
+| `400` | Bad input | blank `workerId`, `maxCount` ≤ 0, invalid `result`, a cycle in the definition |
+| `404` | Unknown id | unknown `workflowName`, `runId` or `stepId` |
+| `409` | Conflicts with current state | name already registered; completion with the wrong status, worker or attempt |
 
 **Ids live in the URL** (D-020), so the run endpoints' bodies carry only the other fields. The exercise's example bodies, which also include `workflowName` or `runId`, still work: those endpoints ignore unknown fields, and the URL wins (D-038).
 
+---
+
 ## Walk-through
 The exercise's example, run against a freshly started service. Responses are shown as `#` comments.
+
+<details>
+<summary><b>Show the full curl walk-through</b> (register, start, claim, complete, retry, summary)</summary>
 
 Register the definition:
 ```bash
@@ -138,13 +257,111 @@ curl -s -X POST localhost:8080/runs/run-1/steps/load-model/completions -H 'Conte
 # 409 Conflict
 # {"code":"STEP_NOT_IN_PROGRESS","message":"The step is not in progress"}
 ```
+</details>
 
-## Storage choice
-**In memory** (D-002), behind two repository interfaces in `domain`: `WorkflowDefinitionRepository` and `RunRepository`. The in-memory implementations in `persistence` are the only storage code, so a database adapter replaces them without touching the domain, the services or the API. The store owns the run lock: `RunRepository.read` and `update` run the caller's work while holding it, which a database does with a transaction. A run is saved as plain values with `Run.snapshot()` and rebuilt with `Run.restore`, which rejects any state the rules could not have produced. A test-only store that keeps nothing but snapshots runs the service unchanged (D-072). State is lost on restart, and only one instance can run at a time.
+---
 
-**How claims and updates stay safe with many workers today.** A run is one aggregate with one lock (D-003), held by the store (D-072). Every change is load → apply a domain method → save, inside that lock, so a claim or completion is atomic for its run: no step is claimed twice and no update is lost. Runs never share a lock, so workers on different runs never wait for each other. Starting a run is idempotent even under simultaneous duplicate requests, through an atomic put-if-absent on the `(workflowName, requestId)` key. Claiming from any run uses `tryLock` and skips a busy run instead of waiting (D-058). Multi-threaded tests prove each of these.
+## Storage and consistency today
+**In memory** (D-002), behind two repository interfaces in `domain`: `WorkflowDefinitionRepository` and `RunRepository`. The in-memory implementations in `persistence` are the only storage code. State is lost on restart, and only one instance can run at a time.
 
-**With several instances** the per-process lock is no longer enough, so state and coordination move to PostgreSQL behind the same interfaces: the run lock becomes a row lock (`SELECT … FOR UPDATE` on the run), the idempotency key a unique constraint, run ids a sequence, and the ready set a partial index. Details and the schema: [`docs/design.md`](docs/design.md) §8.1.
+How claims and updates stay safe with many workers on one instance:
+
+| Concern | How it is handled today | Proved by |
+|---|---|---|
+| Two workers claim the same step | One lock per run, held by the store; claim runs inside it (D-003, D-072) | `ConcurrentClaimTest` |
+| Two completions of one attempt | Same lock; the second sees the step is no longer `in_progress` and gets a `409` | `ConcurrentCompleteTest` |
+| Duplicate start requests at the same moment | Atomic put-if-absent on the `(workflowName, requestId)` key | `ConcurrentStartRunTest` |
+| Workers on different runs slowing each other | Runs never share a lock | `InMemoryRunRepositoryTest` ("each run has its own lock") |
+| All of the above at once | 8 threads claim and complete at random over 30 runs; every invariant holds | `ConcurrentStressTest` (T-103) |
+| Claim from any run stuck behind a busy run | `tryLock`: a busy run is skipped, never waited for (D-058) | `ConcurrentDispatchTest` |
+| A database adapter needing domain changes | `RunRepository.read` / `update` run the caller's work under the lock, as a transaction would; `Run.snapshot()` and `Run.restore` turn a run into plain values and back | `SnapshotStoreTest` (T-115) |
+
+---
+
+## Scaling in production
+The production design changes the **storage adapter and the deployment**, not the domain or the services. Every rule above stays in `domain`; PostgreSQL takes over state and locking. Full design, schema and SQL: [`docs/design.md`](docs/design.md) §8.
+
+### Target topology
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        C["Clients<br/>register, start runs"]
+        W["Worker pool<br/>claim, complete, heartbeat"]
+    end
+    LB[Load balancer]
+    subgraph Svc["Scheduler: N stateless instances"]
+        I1[instance 1]
+        I2[instance 2]
+        I3[instance N]
+    end
+    subgraph DB["PostgreSQL"]
+        T[("workflow_definition<br/>workflow_run<br/>step_state<br/>step_attempt<br/>outbox")]
+    end
+    J["Lease reaper<br/>scheduled job"]
+    K[["Kafka: run and step events"]]
+    M["Metrics, logs, traces"]
+    C --> LB
+    W --> LB
+    LB --> Svc
+    Svc -->|"one transaction per change,<br/>row lock on the run"| T
+    J -->|"expired lease = failed attempt"| T
+    T -->|"transactional outbox"| K
+    Svc -.-> M
+```
+
+### What changes, concern by concern
+
+| Concern | Today (one instance) | In production (many instances) | Design |
+|---|---|---|---|
+| **State** | `ConcurrentHashMap`s, lost on restart | PostgreSQL tables; every change commits in one transaction | §8.1 |
+| **Run lock** | `ReentrantLock` per run | `SELECT … FOR UPDATE` on the run's row; all instances serialize on it | §8.1 |
+| **Idempotent start** | Atomic put-if-absent | `UNIQUE (workflow_name, request_id)` + `INSERT … ON CONFLICT DO NOTHING` | §8.1 |
+| **Run ids** | In-process counter | Database sequence | §8.1 |
+| **Ready set** | Sorted set inside the run | Partial index on `pending` steps with no unmet dependencies | §8.1 |
+| **Claim from any run** | `tryLock`, skip busy runs | `FOR UPDATE SKIP LOCKED` + a `run_turn` table for fairness | §8.1 |
+| **One very hot run** | Workers on that run wait for its lock | Lock step rows instead: `… ORDER BY priority DESC, step_id LIMIT n FOR UPDATE SKIP LOCKED` | §8.1 |
+| **Crashed worker** | Its step stays `in_progress` forever (D-018) | Lease per claim, extended by heartbeats; an expired lease counts as a failed attempt | §8.2 |
+| **Late reply from an old attempt** | Rejected by the `attemptNumber` check | Same check, now acting as a fencing token after lease expiry | §8.2 |
+| **Retries** | Claimable again at once (D-010) | `not_before` time with backoff and jitter | §8.4 |
+| **Audit and replay** | One structured log line per transition | `step_attempt` table in the same transaction; optional event log replayed through the same domain methods | §8.3 |
+| **Events to other systems** | None | Transactional outbox → Kafka: never lost, never sent for a rolled-back change | §8.3 |
+| **Observability** | In-process counters, health endpoint | Prometheus metrics: queue depth, runnable-to-claimed latency, oldest claim age, retry rate; `runId` in log MDC; trace ids | §8.3 |
+| **Stuck steps, manual retry** | Not built | Admin endpoint listing old claims; manual retry un-blocks dependents | §8.4 |
+| **Idle workers** | Poll and get `[]` | Long polling on `POST /claims`, woken by `LISTEN`/`NOTIFY`; a message queue at larger scale | §8.6 |
+| **Changing a definition** | Rejected with `409` (immutable) | Versions: `(workflow_name, version)`; runs keep the version they started on | §8.5 |
+
+### One claim in production
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant I as Any instance
+    participant DB as PostgreSQL
+    W->>I: POST /runs/{runId}/claims
+    I->>DB: BEGIN
+    I->>DB: SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE
+    I->>DB: load step_state rows
+    Note over I: Run.restore → run.claim(...) → Run.snapshot()<br/>same domain code as today
+    I->>DB: UPDATE changed step_state rows (status, attempt, worker, lease_expires_at)
+    I->>DB: INSERT step_attempt, outbox rows
+    I->>DB: COMMIT
+    I-->>W: [{stepId, attemptNumber}]
+```
+
+### A path in stages
+Each stage can ship on its own:
+
+1. **Durable, still one instance.** Add the PostgreSQL adapters behind the existing ports. State survives restarts.
+2. **Many instances.** Run N copies behind a load balancer. Row locks, the unique key and `SKIP LOCKED` replace the in-process locks.
+3. **Self-healing.** Leases with heartbeats and a reaper, retry backoff, an admin view of stuck steps.
+4. **Observable and integrated.** `step_attempt` audit table, outbox to Kafka, Prometheus metrics and alerts.
+5. **High throughput.** Long polling, then pushing runnable steps to a queue, and row-level claims for very busy runs.
+
+> [!NOTE]
+> **Why the domain does not change.** The PostgreSQL adapter's `update` opens a transaction where the in-memory one takes a lock, loads with `Run.restore`, and writes back from `Run.snapshot()`. A test-only store that keeps nothing but snapshots already runs `RunService` unchanged (T-115, D-072). Rejected options: sticky routing and a Redis lock in front of memory both still lose state on a crash.
+
+---
 
 ## Assumptions
 Where the exercise is silent or open, we chose as below. Each row is in the "Beyond the exercise" table of [`docs/tradeoffs.md`](docs/tradeoffs.md), and its reasoning in [`docs/decisions.md`](docs/decisions.md).
@@ -167,9 +384,11 @@ Where the exercise is silent or open, we chose as below. Each row is in the "Bey
 
 Also assumed:
 - **No authentication** (D-022): anyone can call the API, and `workerId` is trusted as sent.
-- **No timeouts or leases** (D-018): if a worker disappears while holding a step, that step and its run never finish.
+- **No timeouts or leases** (D-018): if a worker disappears while holding a step, that step and its run never finish. Production adds leases ([above](#what-changes-concern-by-concern)).
 - **Ids in the URL** (D-020), as described under [API](#api).
-- **Not built** ([`docs/spec.md`](docs/spec.md) §7): a UI, durable storage, cancelling runs, workflow versioning, manual retries, long polling. The production section below says how each would be added.
+- **Not built** ([`docs/spec.md`](docs/spec.md) §7): a UI, durable storage, cancelling runs, workflow versioning, manual retries, long polling. [Scaling in production](#scaling-in-production) says how each would be added.
+
+---
 
 ## Trade-offs
 The most significant ones; every active decision has its row in [`docs/tradeoffs.md`](docs/tradeoffs.md).
@@ -185,32 +404,28 @@ The most significant ones; every active decision has its row in [`docs/tradeoffs
 | Repeated completion is a `409` (D-019) | After a lost reply, a worker can't tell "already recorded" from "rejected" | Accept an identical repeat with `200` |
 | Strict JSON, no type conversion (D-030, D-048) | Clients that send `"10"` for a number must fix their code | No change needed |
 
-## Production evolution
-Short answers to the exercise's follow-up questions. The full design is in [`docs/design.md`](docs/design.md) §8.
-
-**Making claims safe across several instances** (§8.1). Move state into PostgreSQL behind the same repository interfaces; the domain code does not change. A change becomes a transaction inside the adapter's `update`: it locks the run's row (`SELECT … FOR UPDATE`), loads it with `Run.restore`, applies the same domain method and writes the changed rows from `Run.snapshot()`. Idempotent start becomes `INSERT … ON CONFLICT DO NOTHING` on a unique `(workflow_name, request_id)`, and the ready set a partial index on runnable steps. A claim from any run picks its run with `FOR UPDATE SKIP LOCKED`, the database form of today's `tryLock`. Sticky routing or a Redis lock in front of memory would still lose state on a crash.
-
-**Persisting state and recovering after a crash** (§8.2). With every change committed in a transaction, state survives a restart. The remaining gap is a worker that dies holding a claim: each claim gets a lease, workers extend it with heartbeats, and an expired lease counts as a failed attempt, so a step that keeps crashing workers ends `failed` instead of looping. The `attemptNumber` check already acts as a fencing token: a slow worker returning after its step was re-claimed is rejected with `ATTEMPT_MISMATCH`.
-
-**Observability, audit history and replay** (§8.3). Today: one structured log line per step transition and in-process counters. Next: a `step_attempt` table written in the same transaction as each transition (the audit history), optionally an append-only event log that rebuilds state by replaying events through the same domain methods, published through a transactional outbox. Metrics worth adding: queue depth, time from runnable to claimed, age of the oldest claim, retry rate.
-
-**Timeouts, stuck steps and manual retries** (§8.4). Timeouts come from the leases above, with an optional per-step timeout. An admin endpoint lists `in_progress` steps older than a threshold. A manual retry moves a `failed` step back to `pending` with extra attempts and un-blocks its dependents, recorded in the audit log. Retry backoff replaces the immediate retry.
-
-Also designed but not built: updating definitions through versions (§8.5), and long polling so idle workers wait instead of polling (§8.6).
-
-## Known behaviour
+### Known behaviour
 - `GET /workflows/a;b` answers as for workflow `a`: Spring strips matrix parameters from the path. Names can't contain `;` (D-037), so nothing stored is hidden, but the request is not rejected (issue #18).
 - Health is the only Actuator endpoint exposed. Counters are kept in-process, and `/actuator/metrics` is deliberately not exposed (D-071).
 - Counts and timings in this README are snapshots, measured when it was written.
 
+---
+
 ## Tests and quality
-- **844 tests**, all green. Each test-plan row has at least one test named after its ID, for example `@DisplayName("T-21 …")`, so [`docs/test-plan.md`](docs/test-plan.md) maps every rule to the test that proves it.
-- **Domain logic** is tested with plain JUnit 5, no Spring context. **API tests** use MockMvc for status codes and bodies; container-level errors use a real Tomcat.
-- **Acceptance:** `AcceptanceScenarioTest` sends the exercise's example bodies byte for byte and checks every response, then runs the lifecycle to the end, in both a success and a failure variant.
-- **Concurrency** is tested with real threads behind a `CountDownLatch` start gate: simultaneous starts with one `requestId`, claims, completions, claims from any run, and a mixed stress test. A randomized test replays 200 seeds and checks the run's invariants after every operation.
-- **Architecture:** an ArchUnit test keeps `domain` free of anything outside `java.*`, stops `api` calling `persistence`, and lets only each store's owning service use it.
-- **Coverage gate:** JaCoCo fails `./mvnw test` if `domain` line coverage drops below 90 % (measured 99.77 %).
-- **Performance sanity** (T-107; service level, dev Mac, measured at slice 06 close): claim and complete p99 ≤ 6 µs, summary 19 µs, a failure that blocks 999 steps 550 µs, a claim from any run over 1,000 ready runs 133 µs (503 µs with 10,000 finished runs). The target is under 50 ms.
+
+| Kind | What it covers |
+|---|---|
+| **Traceable** | Every test-plan row has at least one test named after its ID, for example `@DisplayName("T-21 …")`, so [`docs/test-plan.md`](docs/test-plan.md) maps each rule to the test that proves it. 844 tests, all green |
+| **Domain** | Plain JUnit 5, no Spring context |
+| **API** | MockMvc for status codes and bodies; container-level errors use a real Tomcat |
+| **Acceptance** | `AcceptanceScenarioTest` sends the exercise's example bodies byte for byte and checks every response, then runs to the end in a success and a failure variant |
+| **Concurrency** | Real threads behind a `CountDownLatch` start gate: duplicate starts, claims, completions, claims from any run, and a mixed stress test |
+| **Randomized** | 200 seeds; the run's invariants are checked after every operation |
+| **Architecture** | ArchUnit keeps `domain` free of anything outside `java.*`, stops `api` calling `persistence`, and lets only each store's owning service use it |
+| **Coverage gate** | JaCoCo fails `./mvnw test` if `domain` line coverage drops below 90 % (measured 99.77 %) |
+| **Performance sanity** | T-107, service level, dev Mac, measured at slice 06 close: claim and complete p99 ≤ 6 µs, summary 19 µs, a failure that blocks 999 steps 550 µs, a claim from any run over 1,000 ready runs 133 µs (503 µs with 10,000 finished runs). Target: under 50 ms |
+
+---
 
 ## Project layout and docs
 Base package `com.kjhaveri.scheduler`:
@@ -218,17 +433,17 @@ Base package `com.kjhaveri.scheduler`:
 | Package | Holds |
 |---|---|
 | `domain/` | Pure logic, no Spring: definitions and their validator (with cycle detection), the `Run` aggregate and its step state transitions, the claim order, and the repository interfaces (ports) |
-| `application/` | One service per platform: `WorkflowService`, `RunService`, `DispatchService`. Owns the run lock and repository calls; logs transitions and counts them |
+| `application/` | One service per platform: `WorkflowService`, `RunService`, `DispatchService`. Calls the repositories, which hold the run lock; logs transitions and counts them |
 | `persistence/` | In-memory implementations of the repository interfaces |
 | `api/` | Controllers, request and response types, and `GlobalErrorHandler`, which maps every error code to an HTTP status |
 
-| Doc | Holds |
+| Doc | Read it for |
 |---|---|
 | [`docs/assessment.md`](docs/assessment.md) | The original exercise. Outranks every other doc |
-| [`docs/spec.md`](docs/spec.md) | Operations, API contracts, error codes, rules, non-functional requirements |
+| [`docs/design.md`](docs/design.md) | Architecture, storage, concurrency, and the **production design** (§8) |
 | [`docs/state-machine.md`](docs/state-machine.md) | Step and run states, transitions, invariants |
-| [`docs/design.md`](docs/design.md) | Architecture, storage, concurrency, production evolution |
-| [`docs/decisions.md`](docs/decisions.md) | Every decision (D-xxx), with its reasoning and status |
+| [`docs/spec.md`](docs/spec.md) | Operations, API contracts, error codes, rules, non-functional requirements |
 | [`docs/tradeoffs.md`](docs/tradeoffs.md) | For every active decision: what it gives up, and what replaces it in production |
+| [`docs/decisions.md`](docs/decisions.md) | Every decision (D-xxx), with its reasoning and status |
 | [`docs/test-plan.md`](docs/test-plan.md) | Every rule mapped to a test ID |
 | [`docs/slices.md`](docs/slices.md), [`docs/features/`](docs/features/) | The build plan, and each slice's research, plan, progress, review and handoff |

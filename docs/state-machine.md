@@ -24,19 +24,21 @@ When a run starts, every step is `pending` with `unmetDependencies` = its number
 
 Why an `in_progress` step can never be blocked: it was claimed only after all its dependencies `succeeded`, and `succeeded` is terminal. So T5 only ever applies to `pending` steps.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> pending
+    pending --> in_progress: T1 claim
+    in_progress --> succeeded: T2 success
+    in_progress --> pending: T3 fail, retries left
+    in_progress --> failed: T4 fail, no retries left
+    pending --> blocked: T5 dependency failed or blocked
+    succeeded --> [*]
+    failed --> [*]
+    blocked --> [*]
 ```
-              claim (T1)
-   ┌──────────┐ ─────────▶ ┌─────────────┐  success (T2)   ┌───────────┐
-   │ pending  │            │ in_progress │ ──────────────▶ │ succeeded │
-   └──────────┘ ◀───────── └─────────────┘                 └───────────┘
-        │       fail, retries left (T3)  │
-        │                                │ fail, no retries left (T4)
-        │ dependency failed/blocked (T5) ▼
-        ▼                          ┌──────────┐
-   ┌──────────┐ ◀── propagates ─── │  failed  │
-   │ blocked  │                    └──────────┘
-   └──────────┘
-```
+
+T4 runs T5 on every dependent, and T5 repeats on their dependents, so blocking propagates transitively in the same operation.
 
 ## 3. Run status (derived, never stored) (D-004)
 Computed from step statuses on every read:
