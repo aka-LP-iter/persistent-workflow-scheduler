@@ -402,3 +402,12 @@ Format:
 - Trade-off: A client that adds a stray space when it retries starts a second run.
 - In production: No change needed.
 - Affects: spec.md §2.2, test-plan.md T-32, slices.md (02-start-run), tradeoffs.md
+
+## D-053: The assessment is the master set of requirements
+- Status: Active
+- Made in: between slices 02 and 03
+- Context: `spec.md` called itself a restatement of the exercise, but the exercise text was not in the repo. So nobody could tell which rules came from the exercise and which were our own choices, for example whether the `stepId` tie-break in claim order could change.
+- Decision: The exercise text is kept word for word in `docs/assessment.md` and outranks every other doc. Other docs may add detail where it is silent, but never contradict it. A rule in `spec.md` with no decision ID restates the assessment; every place we go beyond it is listed in `tradeoffs.md`, "Beyond the exercise". A change that would contradict the assessment is not made: the agent stops and asks the human. Checked on adding it: no current rule contradicts the assessment.
+- Trade-off: One more doc to read first, and the assessment wording cannot be refined in place. Rules it fixes (claim order, per-run claim input) cannot be changed for throughput.
+- In production: The assessment's role is taken by product requirements or an API contract owned outside the team.
+- Affects: assessment.md, spec.md (header), AGENTS.md (read order, source-of-truth docs), tradeoffs.md, research-slice and review-slice commands (both copies)
