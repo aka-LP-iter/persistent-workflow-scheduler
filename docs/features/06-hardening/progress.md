@@ -42,13 +42,25 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `./mvnw test` green (751 tests). No existing test expected the old message
 - [x] `grep` for request paths in `src/main`: only the escaped log line
 - For review: `METHOD_NOT_ALLOWED`'s message still names the request's method ("Method X is not supported…"). Tomcat only accepts token characters there, and it is outside D-068 (paths), so left as is
-- [ ] Committed: `<hash>`
+- [x] Committed: `a925ccd`
 
 ## Phase 7: The `/error` path and the D-027 gaps (D-069)
 - [x] Decision D-069 approved (supersedes D-027, plan); entry and Affects docs deferred to `/close-slice` (see Deviations)
-- [ ] Tests written: T-112
-- [ ] Code written
-- [ ] `./mvnw test` green
+- [x] Tests written: T-112 (`FrameworkGapTest`, 14 tests; the `/error` cases seen failing first with Boot's 500 body)
+- [x] Code written: `ApiErrorController` (replaces `BasicErrorController`), `REQUEST_REJECTED` (400) in `ApiErrorCode` and the table; fixed messages shared through constants in `GlobalErrorHandler`
+- [x] `./mvnw test` green (766 tests)
+- For close, D-069's unreachable list, each reason checked by `grep` over `src/main` (2026-12-15):
+  - `HttpMediaTypeNotAcceptableException`: Accept is ignored, JSON always (D-047)
+  - `MissingPathVariableException`: every `@PathVariable` is in its mapping's pattern
+  - `TypeMismatchException`, `ConversionNotSupportedException`: every path variable is a `String`; no other bound parameter
+  - `MissingServletRequestParameterException`, `MissingServletRequestPartException`, `ServletRequestBindingException`: no `@RequestParam`, `@RequestPart`, `@RequestHeader`, `@CookieValue` or `@MatrixVariable`
+  - `MethodArgumentNotValidException`, `HandlerMethodValidationException`: no `@Valid`, `@Validated` or constraint annotations
+  - `NoHandlerFoundException`: Spring raises `NoResourceFoundException` instead (mapped)
+  - `AsyncRequestTimeoutException`: no async handlers
+  - `HttpMessageNotWritableException`: responses are records of strings and numbers
+  - `ErrorResponseException` (and `ResponseStatusException`): never thrown by our code
+  - `MaxUploadSizeExceededException`: checked against the real container in phase 8 (see there)
+  - Also true now: any of these that is rethrown by `handleUnexpected` reaches `/error` through the container and gets the standard body from `ApiErrorController` (`REQUEST_REJECTED` for a 4xx), so "unreachable" is a second line of defence. MockMvc does not forward to `/error`, so only the real container shows this
 - [ ] Committed: `<hash>`
 
 ## Phase 8: Container rejections (D-070)

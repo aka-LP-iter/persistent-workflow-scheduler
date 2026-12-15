@@ -30,6 +30,10 @@ public class GlobalErrorHandler {
 
     static final String ENDPOINT_NOT_FOUND_MESSAGE = "No endpoint for this method and path";
 
+    static final String UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Content type must be application/json";
+
+    static final String INTERNAL_ERROR_MESSAGE = "Unexpected server error";
+
     static final String MALFORMED_REQUEST_MESSAGE =
             "Request body is not valid JSON, or has wrong types, repeated fields, or unknown fields where they are not allowed";
 
@@ -56,6 +60,8 @@ public class GlobalErrorHandler {
             entry(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE, HttpStatus.UNSUPPORTED_MEDIA_TYPE),
             // 400, not 413: NFR-7 and D-039 fix 400 for an oversized body (D-067).
             entry(ApiErrorCode.BODY_TOO_LARGE, HttpStatus.BAD_REQUEST),
+            // Any other 4xx raised before the request reached Spring MVC (D-069, D-070).
+            entry(ApiErrorCode.REQUEST_REJECTED, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR));
 
     static HttpStatus statusFor(ErrorCode code) {
@@ -107,7 +113,7 @@ public class GlobalErrorHandler {
     ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
         return ResponseEntity.status(statusFor(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE))
                 .headers(exception.getHeaders())
-                .body(ErrorResponse.of(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE.name(), "Content type must be application/json"));
+                .body(ErrorResponse.of(ApiErrorCode.UNSUPPORTED_MEDIA_TYPE.name(), UNSUPPORTED_MEDIA_TYPE_MESSAGE));
     }
 
     /**
@@ -123,7 +129,7 @@ public class GlobalErrorHandler {
         }
         log.error("event=unexpected_error method={} path={}",
                 request.getMethod(), LogValues.escape(request.getRequestURI()), exception);
-        return respond(ApiErrorCode.INTERNAL_ERROR, "Unexpected server error");
+        return respond(ApiErrorCode.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE);
     }
 
     private static ResponseEntity<ErrorResponse> respond(ApiErrorCode code, String message) {
