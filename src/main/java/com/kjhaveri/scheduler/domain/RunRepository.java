@@ -1,6 +1,7 @@
 package com.kjhaveri.scheduler.domain;
 
 import java.util.Optional;
+import java.util.concurrent.locks.Lock;
 import java.util.function.Supplier;
 
 /** Port for storing runs. Implementations must be thread-safe; the runs themselves are guarded by their lock (D-051). */
@@ -17,6 +18,16 @@ public interface RunRepository {
 
     /** The stored run itself, not a copy. Use it only under its lock. */
     Optional<Run> findById(String runId);
+
+    /** The run's lock, created with the run (D-057). Never creates anything: empty for an unknown id. */
+    Optional<Lock> findLock(String runId);
+
+    /**
+     * Stores the changes made to a run loaded from this repository; call it under the run's lock (D-051).
+     *
+     * @throws IllegalStateException if the run was not loaded from this repository
+     */
+    void save(Run run);
 
     /** @param created {@code false} if the run existed before this call */
     record CreateResult(String runId, boolean created) {

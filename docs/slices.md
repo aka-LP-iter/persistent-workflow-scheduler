@@ -28,9 +28,9 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 
 ## 03-claim: Claim runnable steps
 - **Delivers:** `ClaimOrder`, `unmetDependencies` and the ready set filled when a run is created, `Run.claim` taking steps from the ready set, `Run.hasRunnableSteps()` (D-054), `Run.version`, `RunRepository.save` and the one `RunService` method for changes (D-051), the lock stored with the run and `RunLocks` removed (D-057), the platform ownership ArchUnit rule (D-056), `POST /runs/{runId}/claims`, structured log line for T1.
-- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §2, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-045, D-051, D-054, D-056, D-057.
+- **Read:** spec §1, §2.3, R-1, R-3, R-5, R-6, NFR-1, NFR-14; state-machine §2 (start, T1), §4, §5; design §1 (platforms), §2, §3, §4, §5 (readiness, claim within one run); decisions D-002, D-003, D-007, D-011, D-012, D-038, D-039, D-045, D-051, D-054, D-056, D-057, D-059.
 - **Tests:** T-40 to T-54.
-- **Not doing:** completion, retries, blocking, claim from any run (slice 05b). (Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5.)
+- **Not doing:** completion, retries, blocking, claim from any run (slice 05b). A claim on a finished run needs no special case: its ready set is empty (design §5, D-054). Slice 05 tests it (T-87).
 
 ## 04-complete: Complete step attempt and retries
 - **Delivers:** `Run.complete` with the D-017 check order, T2, T3, T4, the reverse dependency map in `Run`, T2 updating dependents' `unmetDependencies` and the ready set, T3 putting the step back in the ready set (D-054), `POST /runs/{runId}/steps/{stepId}/completions`, completion response, log lines.
@@ -39,7 +39,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 - **Not doing:** blocking dependents (T5) and full run status; a `failed` step simply stays failed for now.
 
 ## 05-blocking-run-status: Blocking propagation and run status
-- **Delivers:** the T5 cascade on the reverse dependency map (built in slice 04), with the assertion that no blocked step is in the ready set (D-054), full run status rules, claim on finished run returns `[]`.
+- **Delivers:** the T5 cascade on the reverse dependency map (built in slice 04), with the assertion that no blocked step is in the ready set (D-054), full run status rules, tests that a claim on a finished run returns `[]` with no special case, because its ready set is empty (T-87, D-007, D-054).
 - **Read:** spec R-2, R-7; state-machine §2 (T5), §3, §4; design §5; decisions D-004, D-007, D-016, D-054.
 - **Tests:** T-80 to T-90.
 - **Not doing:** new endpoints.

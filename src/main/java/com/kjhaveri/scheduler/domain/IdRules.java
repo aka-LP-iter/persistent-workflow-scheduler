@@ -19,6 +19,17 @@ public final class IdRules {
         }
     }
 
+    /** @throws DomainException with {@link ErrorCode#WORKER_ID_REQUIRED} or {@link ErrorCode#ID_TOO_LONG} */
+    public static void checkWorkerId(String workerId) {
+        if (isMissing(workerId)) {
+            throw new DomainException(ErrorCode.WORKER_ID_REQUIRED, "workerId is required");
+        }
+        if (isTooLong(workerId)) {
+            throw new DomainException(ErrorCode.ID_TOO_LONG,
+                    "workerId can have at most " + MAX_LENGTH + " characters");
+        }
+    }
+
     static boolean isMissing(String value) {
         return value == null || value.isBlank();
     }

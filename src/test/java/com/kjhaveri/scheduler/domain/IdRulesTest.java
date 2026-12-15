@@ -48,4 +48,35 @@ class IdRulesTest {
         assertThat(exception.code()).isEqualTo(expectedCode);
         return exception;
     }
+
+    @ParameterizedTest(name = "T-47 workerId [{0}] is WORKER_ID_REQUIRED")
+    @NullSource
+    @ValueSource(strings = {"", "  ", "\t"})
+    void missingWorkerId(String workerId) {
+        assertWorkerIdRejected(workerId, ErrorCode.WORKER_ID_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("T-47 a workerId of 129 characters is ID_TOO_LONG, and its value is not repeated")
+    void tooLongWorkerId() {
+        String workerId = "w".repeat(129);
+
+        DomainException exception = assertWorkerIdRejected(workerId, ErrorCode.ID_TOO_LONG);
+
+        assertThat(exception).hasMessageNotContaining(workerId);
+    }
+
+    @Test
+    @DisplayName("T-47 a workerId of 128 characters is accepted")
+    void longestWorkerId() {
+        assertThatCode(() -> IdRules.checkWorkerId("w".repeat(128))).doesNotThrowAnyException();
+    }
+
+    private static DomainException assertWorkerIdRejected(String workerId, ErrorCode expectedCode) {
+        DomainException exception =
+                catchThrowableOfType(DomainException.class, () -> IdRules.checkWorkerId(workerId));
+        assertThat(exception).isNotNull();
+        assertThat(exception.code()).isEqualTo(expectedCode);
+        return exception;
+    }
 }

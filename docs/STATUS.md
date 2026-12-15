@@ -1,4 +1,4 @@
-# Status: updated at close of slice 02-start-run
+# Status: updated at close of slice 03-claim
 
 Rewritten at the close of every slice. Keep it to about one page.
 
@@ -7,10 +7,11 @@ Rewritten at the close of every slice. Keep it to about one page.
 |---|---|---|---|
 | 00 | skeleton | ✅ done | `slice-00` |
 | 01 | register | ✅ done | `slice-01` |
-| 02 | start-run | ✅ done (PR open, tag on merge) | `slice-02` (on merge) |
-| 03 | claim | ⏭ next | — |
-| 04 | complete | not started | — |
+| 02 | start-run | ✅ done | `slice-02` |
+| 03 | claim | ✅ done (PR open, tag on merge) | `slice-03` (on merge) |
+| 04 | complete | ⏭ next | — |
 | 05 | blocking-run-status | not started | — |
+| 05b | claim-any-run | not started | — |
 | 06 | hardening | not started | — |
 | 07 | readme | not started | — |
 
@@ -26,34 +27,34 @@ Base package `com.kjhaveri.scheduler` (`src/main/java/com/kjhaveri/scheduler/`):
 - `domain/`:
   - Definitions: `WorkflowDefinition`, `StepDefinition`, and the unvalidated `WorkflowDefinitionDraft`, `StepDefinitionDraft`.
   - Validation: `DefinitionValidator`, `CycleDetector`, `ValidationProblems`.
-  - Runs: `Run` (the aggregate), `StepState` (package-private), `StepStatus`, `RunStatus`, `RunSummary`.
-  - Id rules: `IdRules` (blank and length checks).
-  - Ports: `WorkflowDefinitionRepository`, `RunRepository`.
+  - Runs: `Run` (the aggregate: ready set, `claim`, `version`), `StepState` (package-private, T1), `StepStatus`, `RunStatus`, `RunSummary`.
+  - Claims: `ClaimOrder` (the claim order rule), `ClaimedStep`.
+  - Id rules: `IdRules` (`checkRequestId`, `checkWorkerId`).
+  - Ports: `WorkflowDefinitionRepository`, `RunRepository` (`createIfAbsent`, `findById`, `findLock`, `save`).
   - Errors: `ErrorCode` (business codes), `DetailCode` (spec §4.1, only in `details`), `ErrorDetail`, `DomainException`.
 - `application/`:
-  - `WorkflowService`, `RunService` (owns `withRunLock`), `StartedRun`.
-  - `RunLocks`, `RunIdGenerator` (package-private).
-- `persistence/`: `InMemoryWorkflowDefinitionRepository`, `InMemoryRunRepository`.
+  - `WorkflowService`, `RunService` (`startRun`, `getSummary`, `claim`; private `changeRun` and `withRunLock`), `StartedRun`.
+  - `RunIdGenerator`, `TransitionLog` (both package-private).
+- `persistence/`: `InMemoryWorkflowDefinitionRepository`, `InMemoryRunRepository` (run and lock in one entry, D-057).
 - `api/`:
   - `WorkflowController`, `RegisterWorkflowRequest`, `WorkflowResponse`.
-  - `RunController`, `StartRunRequest`, `StartRunResponse`, `RunSummaryResponse`, `StatusNames` (JSON names of statuses).
+  - `RunController`, `StartRunRequest`, `StartRunResponse`, `RunSummaryResponse`, `ClaimRequest`, `ClaimedStepResponse`, `StatusNames`.
   - `ErrorResponse`, `ApiErrorCode` (HTTP-level codes), `GlobalErrorHandler` (the single status table).
   - `JacksonConfig` (strict JSON), `WebConfig` (JSON whatever the `Accept` header says).
-- Tests (`src/test/java/...`), 243, all green:
-  - `ArchitectureTest` (T-01, T-09), `domain/DefinitionValidatorTest` (T-11 to T-23, T-26, T-27)
-  - `domain/`: `RunTest` (T-36), `IdRulesTest` (T-33)
-  - `application/`: `ConcurrentStartRunTest` (T-35), `RunServiceLockTest` (supporting)
-  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37), `RunIdSequenceTest` (T-30, T-38), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
-- Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`.
+- Tests (`src/test/java/...`), 340, all green:
+  - `ArchitectureTest` (T-01, T-09, T-54)
+  - `domain/`: `DefinitionValidatorTest` (T-11 to T-23, T-26, T-27), `RunTest` (T-36), `IdRulesTest` (T-33, T-47), `RunClaimTest` (T-40 to T-45, T-50, T-52, T-53), `ClaimOrderTest` (T-41, T-50), `StepStateTest`; helpers `ReadinessOracle`, `TestWorkflows`
+  - `application/`: `ConcurrentStartRunTest` (T-35), `ConcurrentClaimTest` (T-49), `RunServiceClaimTest` (T-48), `RunServiceLockTest`, `TransitionLogTest`
+  - `persistence/`: `InMemoryRunRepositoryTest` (T-48)
+  - `api/`: `HealthEndpointTest` (T-02), `MalformedRequestTest` (T-03), `FrameworkErrorTest` (T-04), `AcceptHeaderTest` (T-08), `WorkflowApiTest` (T-10, T-16, T-20, T-24, T-29), `ConcurrentRegistrationTest` (T-25), `StrictJsonTest` (T-28), `RunApiTest` (T-30 to T-34, T-36, T-37), `RunIdSequenceTest` (T-30, T-38), `ClaimApiTest` (T-46 to T-48, T-51), `GlobalErrorHandlerTest` and `StatusNamesTest` (supporting)
+- Endpoints: `GET /actuator/health`, `POST /workflows`, `GET /workflows/{workflowName}`, `POST /workflows/{workflowName}/runs`, `GET /runs/{runId}`, `POST /runs/{runId}/claims`.
 
 ## Known gaps and deferred work
-- Runs can be started and read, but not worked on: no claim (slice 03) and no complete (slice 04). Run status is always `running` until slice 05.
+- Steps can be claimed but not completed (slice 04), so a claimed step stays `in_progress`. Run status is always `running` until slice 05. No claim from any run until slice 05b.
 - Out-of-scope items are listed in spec §7.
-- Slice 06, tracked as GitHub issues labelled `deferred`:
-  - body size limit (NFR-7) with a standard-body error, and the D-027 gaps
-  - request context in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND`
-  - an encoded `/` or `\` in a URL gets Tomcat's HTML page
-  - measure line coverage of `domain` (NFR-19)
+- Tracked as GitHub issues labelled `deferred`:
+  - Slice 04: order of `step_transition` log lines across threads (logged after the lock is released).
+  - Slice 06: body size limit (NFR-7) with a standard-body error, and the D-027 gaps; request context in the `unexpected_error` log line, and a cap on the path echoed in `ENDPOINT_NOT_FOUND`; an encoded `/` or `\` in a URL gets Tomcat's HTML page; measure line coverage of `domain` (NFR-19).
 
 ## Next step
-After the slice 02 PR is merged and tagged, start slice 03 in a fresh Claude Code session: `/research-slice 03-claim`. Read `docs/features/02-start-run/handoff.md` first.
+After the slice 03 PR is merged and tagged, start slice 04 in a fresh Claude Code session: `/research-slice 04-complete`. Read `docs/features/03-claim/handoff.md` first.

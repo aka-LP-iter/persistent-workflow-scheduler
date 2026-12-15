@@ -10,8 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
-/** Start runs and read their summary (spec §2.2, §2.5). */
+/** Start runs, claim their steps and read their summary (spec §2.2, §2.3, §2.5). */
 @RestController
 class RunController {
 
@@ -29,6 +30,14 @@ class RunController {
                 ? ResponseEntity.created(URI.create("/runs/" + run.runId()))
                 : ResponseEntity.ok();
         return response.body(StartRunResponse.from(run));
+    }
+
+    /** 200 with the claimed steps in claim order, possibly {@code []}. */
+    @PostMapping("/runs/{runId}/claims")
+    List<ClaimedStepResponse> claim(@PathVariable String runId, @RequestBody ClaimRequest request) {
+        return runService.claim(runId, request.workerId(), request.maxCount()).stream()
+                .map(ClaimedStepResponse::from)
+                .toList();
     }
 
     @GetMapping("/runs/{runId}")

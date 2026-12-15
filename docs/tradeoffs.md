@@ -34,6 +34,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-056 Each platform owns its data | A read across platforms goes through the owner's service, which can cost more than reading the data directly. The packages don't show the platforms | Each platform can become its own service and database; Run publishes events instead of others reading its tables |
 | D-057 Lock stored with the run | The repository port names a `java.util.concurrent` lock. One lock object per run until restart | The repository's row lock, `SELECT … FOR UPDATE` |
 | D-051 Only the change method saves a run | A change that skips it is never saved, and in memory no test notices | Reads are plain queries, only changes write |
+| D-060 `version` bumped once per change, inside `Run` | Each new changing method must remember to bump it, checked by a test per method. Nothing reads it in memory | `UPDATE … WHERE version = ?` with the loaded version, or unused under the row lock (design §8.1) |
 | D-053 The assessment outranks our docs | Rules it fixes, such as claim order and claims per run, can't be changed for throughput | Product requirements or an API contract owned outside the team |
 
 ## Definitions and validation
@@ -63,6 +64,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-052 `requestId` used exactly as sent | A stray space on a retry starts a second run | No change needed |
 | D-049 Unknown workflow reported before a bad `requestId` | One problem per request, and it reveals whether a workflow exists | Check authorization first |
 | D-050 `Location` on a new run | One more part of the response to keep stable | Include any version prefix in the header |
+| D-059 Claim checks the run before its input | One problem per request, and it reveals whether a run exists | Check authorization first |
 | D-007 Finished run gives `[]` | Looks the same as "nothing ready yet", so workers must check the summary | Return the run status with the claim, or push work through a queue |
 | D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
 | D-054 Readiness tracked as it changes | Counters and the ready set must stay in step with statuses; a missed update leaves a step stuck or runs it early. A success costs O(d log n) instead of O(1). Guarded by I-10, I-11 and a test that compares with a full scan | `unmet_dependencies` column updated in the same transaction, and a partial index on ready steps (design §8.1) |

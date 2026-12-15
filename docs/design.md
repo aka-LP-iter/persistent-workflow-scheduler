@@ -38,7 +38,7 @@ Calls go one way: Dispatch → Run → Workflow. Run reads a definition once, wh
 | `DefinitionValidator` | class | turns a `WorkflowDefinitionDraft` into a `WorkflowDefinition`; collects every validation error (spec §4.1), detects cycles |
 | `StepStatus`, `RunStatus` | enums | the statuses in state-machine.md |
 | `StepState` | class (mutable inside the aggregate only) | status, `attemptCount`, `lastWorkerId`, `unmetDependencies` (D-054); one method per transition, each checking the current status |
-| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, the ready set (D-054), `version`; methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `hasRunnableSteps()`, `status()`, `summary()` |
+| `Run` | aggregate | `runId`, `workflowName`, `requestId`, definition snapshot, `Map<String, StepState>`, the ready set (D-054), `version` (starts at 0; each method that changes state adds 1 once per call, only if it changed something, D-060); methods `claim(workerId, maxCount)`, `complete(stepId, workerId, attemptNumber, result)`, `hasRunnableSteps()`, `status()`, `summary()` |
 | `ClaimOrder` | comparator | the claim order rule: priority desc, then stepId asc (R-3). The ready set is sorted by it, so the rule has one home (D-054) |
 | `DomainException` + `ErrorCode` | exception + enum | every rule violation; `api` maps codes to HTTP status |
 | `WorkflowDefinitionRepository`, `RunRepository` | interfaces (ports) | storage, implemented in `persistence` |
@@ -146,7 +146,7 @@ CREATE INDEX ready_step ON step_state (run_id, priority DESC, step_id)
   `SELECT r.run_id FROM workflow_run r LEFT JOIN run_turn t USING (run_id) WHERE EXISTS (SELECT 1 FROM step_state s WHERE s.run_id = r.run_id AND s.status = 'pending' AND s.unmet_dependencies = 0) ORDER BY t.last_served_at NULLS FIRST, r.run_id LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
   then the claim within that run in the same transaction, and an upsert of `run_turn`. Dispatch only reads the Run platform's tables (D-056). `SKIP LOCKED` is the `tryLock` of the in-memory version. If the platforms later get separate databases, Dispatch keeps its own list of ready runs from the Run platform's "step became runnable" and "run has no runnable steps" events.
 - **One very busy run:** claim its step rows directly with `… WHERE run_id = ? AND status = 'pending' AND unmet_dependencies = 0 ORDER BY priority DESC, step_id LIMIT ? FOR UPDATE SKIP LOCKED`, so workers on the same run stop waiting for each other. Dependents' counts are then updated with row updates in the completing transaction.
-- **Optimistic alternative:** `UPDATE workflow_run SET version = version + 1 WHERE run_id = ? AND version = ?` and retry on conflict. Fewer locks held, but busy runs would retry a lot; the per-run row lock is simpler here.
+- **Optimistic alternative:** the adapter remembers the `version` it loaded, and writes `UPDATE workflow_run SET version = ? WHERE run_id = ? AND version = ?` with the run's new version and the loaded one, retrying on conflict (D-060). Fewer locks held, but busy runs would retry a lot; the per-run row lock is simpler here.
 - Not recommended: sticky routing (loses state on instance death) or a Redis lock in front of in-memory state (still loses state on crash, two systems to run).
 
 ### 8.2 Persisting state and recovering after a crash

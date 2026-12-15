@@ -60,8 +60,8 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-44 | U | Claim again while steps are `in_progress` | `in_progress` steps not returned |
 | T-45 | U | Step whose dependency is not yet `succeeded` | not returned |
 | T-46 | A | `maxCount` missing; 0; -1 | 400 `INVALID_MAX_COUNT` (D-039) |
-| T-47 | A | Blank `workerId`; 129 characters | 400 `WORKER_ID_REQUIRED`; 400 `ID_TOO_LONG` (D-045) |
-| T-48 | U+A | Unknown run | 404 `RUN_NOT_FOUND`, and no lock or entry is created (D-057) |
+| T-47 | A | Blank `workerId`; 129 characters; blank `workerId` with `maxCount` 0 | 400 `WORKER_ID_REQUIRED`; 400 `ID_TOO_LONG` (D-045); 400 `WORKER_ID_REQUIRED` (D-059) |
+| T-48 | U+A | Unknown run; unknown run with a blank `workerId` and `maxCount` 0 | 404 `RUN_NOT_FOUND`, and no lock or entry is created (D-057); still 404 `RUN_NOT_FOUND` (D-059) |
 | T-49 | C | 50 threads claim on one run with many runnable steps | no step returned twice; total claimed = runnable count (NFR-1) |
 | T-50 | U | stepIds `a10`, `a2`, `B` at equal priority | lexicographic `String.compareTo` order: `B`, `a10`, `a2` |
 | T-51 | A | The exercise's example claim body, with `runId` in it (D-038) | 200, same result as without it |

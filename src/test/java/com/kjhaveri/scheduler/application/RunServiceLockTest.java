@@ -26,7 +26,7 @@ class RunServiceLockTest {
     private static final String WORKFLOW = "wf";
     private static final String REQUEST_ID = "r1";
 
-    private final RunLocks locks = new RunLocks();
+    private final InMemoryRunRepository repository = new InMemoryRunRepository();
     private RunService runService;
     private String runId;
 
@@ -35,7 +35,7 @@ class RunServiceLockTest {
         WorkflowService workflowService = new WorkflowService(new InMemoryWorkflowDefinitionRepository());
         workflowService.register(new WorkflowDefinitionDraft(WORKFLOW,
                 List.of(new StepDefinitionDraft("a", 1, 1, List.of()))));
-        runService = new RunService(workflowService, new InMemoryRunRepository(), locks, new RunIdGenerator());
+        runService = new RunService(workflowService, repository, new RunIdGenerator());
         runId = runService.startRun(WORKFLOW, REQUEST_ID).runId();
     }
 
@@ -52,7 +52,7 @@ class RunServiceLockTest {
     }
 
     private void assertWaitsForRunLock(Callable<String> readRunId) throws Exception {
-        Lock runLock = locks.find(runId).orElseThrow();
+        Lock runLock = repository.findLock(runId).orElseThrow();
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<String> result;
             runLock.lock();

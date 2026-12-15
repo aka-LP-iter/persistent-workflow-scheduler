@@ -76,8 +76,11 @@ Behaviour:
 
 Responses:
 - `200 OK`: `[ { "stepId": "load-model", "attemptNumber": 1 } ]`
-- `400 WORKER_ID_REQUIRED`, `400 ID_TOO_LONG` (D-045), `400 INVALID_MAX_COUNT` (`maxCount` missing or < 1, no upper limit, D-039).
-- `404 RUN_NOT_FOUND`.
+- Errors, in this order; the first failure wins (D-059):
+  1. `404 RUN_NOT_FOUND`.
+  2. `400 WORKER_ID_REQUIRED`: blank or missing `workerId`.
+  3. `400 ID_TOO_LONG`: `workerId` over 128 characters (D-045).
+  4. `400 INVALID_MAX_COUNT`: `maxCount` missing or < 1, no upper limit (D-039).
 
 ### 2.4 Complete step attempt: `POST /runs/{runId}/steps/{stepId}/completions`
 Request: `{ "workerId": "worker-a", "attemptNumber": 1, "result": "success" }`

@@ -37,6 +37,8 @@ public class GlobalErrorHandler {
             entry(ErrorCode.REQUEST_ID_REQUIRED, HttpStatus.BAD_REQUEST),
             entry(ErrorCode.ID_TOO_LONG, HttpStatus.BAD_REQUEST),
             entry(ErrorCode.RUN_NOT_FOUND, HttpStatus.NOT_FOUND),
+            entry(ErrorCode.WORKER_ID_REQUIRED, HttpStatus.BAD_REQUEST),
+            entry(ErrorCode.INVALID_MAX_COUNT, HttpStatus.BAD_REQUEST),
 
             entry(ApiErrorCode.MALFORMED_REQUEST, HttpStatus.BAD_REQUEST),
             entry(ApiErrorCode.ENDPOINT_NOT_FOUND, HttpStatus.NOT_FOUND),
