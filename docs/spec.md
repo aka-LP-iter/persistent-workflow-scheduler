@@ -231,7 +231,7 @@ How problems are reported (D-031, D-046):
 - NFR-13: Deterministic responses: summary steps sorted by `stepId`, claims in priority order, sequential run ids.
 
 **Observability**
-- NFR-14: One structured log line per state change, with `runId`, `stepId`, `workerId`, `attemptNumber`, old status, new status. Control characters in client values are escaped (D-045).
+- NFR-14: One structured log line per state change, with `runId`, `stepId`, `workerId`, `attemptNumber`, old status, new status, in the order the changes were applied to the run (D-061). Control characters in client values are escaped (D-045).
 - NFR-15: `/actuator/health`.
 - NFR-16 (optional, cut first): Micrometer counters for claims, completions, retries, failures, blocked steps.
 

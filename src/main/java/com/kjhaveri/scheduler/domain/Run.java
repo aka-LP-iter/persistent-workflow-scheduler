@@ -2,9 +2,11 @@ package com.kjhaveri.scheduler.domain;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -22,6 +24,8 @@ public final class Run {
     private final Map<String, StepState> stepStates = new TreeMap<>();
     /** The runnable steps: pending with no unmet dependencies (I-10), in claim order (D-054). */
     private final NavigableSet<StepDefinition> readySet = new TreeSet<>(ClaimOrder.INSTANCE);
+    /** Reverse dependency map: stepId → the stepIds that depend on it, in definition order (design §2). */
+    private final Map<String, List<String>> dependentsByStepId;
     /** Goes up by 1 once per call that changes the run (D-060). */
     private long version;
 
@@ -30,20 +34,33 @@ public final class Run {
         this.runId = runId;
         this.requestId = requestId;
         this.definition = definition;
+        Map<String, List<String>> dependents = new HashMap<>();
         for (StepDefinition step : definition.steps()) {
-            // The definition's dependencies are already distinct (D-014).
-            int unmetDependencies = step.dependencies().size();
-            stepStates.put(step.stepId(), new StepState(unmetDependencies));
-            if (unmetDependencies == 0) {
+            StepState state = new StepState(step);
+            stepStates.put(step.stepId(), state);
+            if (state.unmetDependencies() == 0) {
                 readySet.add(step);
             }
+            dependents.putIfAbsent(step.stepId(), new ArrayList<>());
+            for (String dependency : step.dependencies()) {
+                dependents.computeIfAbsent(dependency, id -> new ArrayList<>()).add(step.stepId());
+            }
         }
+        dependents.replaceAll((stepId, ids) -> List.copyOf(ids));
+        this.dependentsByStepId = Collections.unmodifiableMap(dependents);
     }
 
     /** @throws DomainException with {@link ErrorCode#INVALID_MAX_COUNT} if missing or below 1; no upper limit (R-5, D-039) */
     public static void checkMaxCount(Integer maxCount) {
         if (maxCount == null || maxCount < 1) {
             throw new DomainException(ErrorCode.INVALID_MAX_COUNT, "maxCount must be at least 1");
+        }
+    }
+
+    /** @throws DomainException with {@link ErrorCode#INVALID_ATTEMPT_NUMBER} if missing or below 1 (spec §2.4) */
+    public static void checkAttemptNumber(Integer attemptNumber) {
+        if (attemptNumber == null || attemptNumber < 1) {
+            throw new DomainException(ErrorCode.INVALID_ATTEMPT_NUMBER, "attemptNumber must be at least 1");
         }
     }
 
@@ -67,6 +84,49 @@ public final class Run {
             version++;
         }
         return Collections.unmodifiableList(claimed);
+    }
+
+    /**
+     * Records the result of the attempt a worker claimed (spec §2.4): T2, T3 or T4 (state-machine §2).
+     * Runs the input checks and then D-017 checks 3 to 6 before changing anything, so it applies
+     * everything or nothing (state-machine §5).
+     */
+    public CompletionOutcome complete(String stepId, String workerId, int attemptNumber, CompletionResult result) {
+        IdRules.checkWorkerId(workerId);
+        checkAttemptNumber(attemptNumber);
+        Objects.requireNonNull(result, "result");
+
+        StepState state = stepStates.get(stepId);
+        if (state == null) {
+            throw new DomainException(ErrorCode.STEP_NOT_FOUND, "No step has this id in the run");
+        }
+        if (state.status() != StepStatus.IN_PROGRESS) {
+            throw new DomainException(ErrorCode.STEP_NOT_IN_PROGRESS, "The step is not in progress");
+        }
+        if (!workerId.equals(state.lastWorkerId())) {
+            throw new DomainException(ErrorCode.WORKER_MISMATCH, "The step was claimed by another worker");
+        }
+        if (attemptNumber != state.attemptCount()) {
+            throw new DomainException(ErrorCode.ATTEMPT_MISMATCH, "attemptNumber is not the step's current attempt");
+        }
+
+        if (result == CompletionResult.SUCCESS) {
+            state.succeed();
+            for (String dependentId : dependentsByStepId.get(stepId)) {
+                StepState dependent = stepStates.get(dependentId);
+                if (dependent.dependencySucceeded() == 0) {
+                    readySet.add(dependent.definition());
+                }
+            }
+        } else if (state.hasAttemptsLeft()) {
+            state.retry();
+            readySet.add(state.definition());
+        } else {
+            state.fail();
+            // T5 (block dependents) goes here in slice 05.
+        }
+        version++;
+        return new CompletionOutcome(stepId, state.status(), state.attemptCount(), status());
     }
 
     /** Whether a claim would return anything (D-054). */

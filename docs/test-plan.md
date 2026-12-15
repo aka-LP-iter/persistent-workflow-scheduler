@@ -88,6 +88,7 @@ Level: **U** = domain unit test (no Spring), **A** = API test (MockMvc), **C** =
 | T-73 | A | The exercise's example completion body, with `runId` and `stepId` in it; `workerId` of 129 characters | 200, same result as without them (D-038); 400 `ID_TOO_LONG` (D-045) |
 | T-74 | U | Step d depends on b and c; b succeeds, then c succeeds | after b, d is not runnable (`unmetDependencies` 1); after c, d is runnable (D-054) |
 | T-75 | U | `fail` with attempts left on a priority-9 step while a priority-5 step is runnable | the step is back in the ready set and is claimed before the priority-5 step |
+| T-76 | U | A claim of two steps, a failed completion, then a claim of the retry by another worker; and a rejected completion | one `step_transition` line per transition, each written while the run lock is held, in the order the changes were applied; none for the rejected completion (NFR-14, D-061) |
 
 ## Slice 5: Blocking and run status (R-2, R-7, state-machine §3)
 | ID | Level | Case | Expected |

@@ -474,3 +474,12 @@ Format:
 - Trade-off: Each new changing method must remember to bump the version; a test per method checks it. The version has no reader in the in-memory service.
 - In production: `UPDATE workflow_run SET version = ? WHERE run_id = ? AND version = ?` with the loaded version, or ignored when the row lock (design §8.1) is used.
 - Affects: design.md §2 and §8.1, tradeoffs.md
+
+## D-061: Transition log lines are written under the run lock
+- Status: Active
+- Made in: 04-complete (plan)
+- Context: Claim lines were logged after the run lock was released, so a failed completion (T3) and an immediate re-claim by another thread could be logged in reverse order. NFR-14 said nothing about order. Resolves the open issue on log order from slice 03.
+- Decision: The change method logs the `step_transition` lines after the save and before the unlock, for claims and completions. So the lines of one run appear in the order its changes were applied.
+- Trade-off: Writing the log line holds the run lock a little longer. Only that run waits, and a line is microseconds with the default console appender.
+- In production: The audit history is the `step_attempt` table or event log written in the same transaction (design §8.3); log lines are for operators and may use an async appender.
+- Affects: design.md §4 and §7, spec.md NFR-14, test-plan.md T-76, tradeoffs.md, slices.md (04-complete)
