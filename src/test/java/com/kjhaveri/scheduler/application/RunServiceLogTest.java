@@ -15,7 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,6 +120,58 @@ class RunServiceLogTest {
 
         assertThat(appender.lines).containsExactly(
                 "event=step_transition runId=run-2 stepId=c workerId=w1 attemptNumber=1 from=in_progress to=failed");
+    }
+
+    @Test
+    @DisplayName("T-106 one claim and one completion log one step_transition line each, with all six fields (NFR-14)")
+    void eachTransitionLineHasAllFields() {
+        LogCapture capture = LogCapture.attach();
+        try {
+            runService.claim(runId, "w1", 1);
+            runService.complete(runId, "a", "w1", 1, "success");
+        } finally {
+            capture.detach();
+        }
+
+        assertThat(capture.lines()).hasSize(2);
+        assertThat(capture.lines()).allSatisfy(line -> assertThat(fieldsOf(line)).containsOnlyKeys(
+                "event", "runId", "stepId", "workerId", "attemptNumber", "from", "to"));
+        assertThat(fieldsOf(capture.lines().get(0))).containsEntry("event", "step_transition")
+                .containsEntry("runId", "run-1").containsEntry("stepId", "a").containsEntry("workerId", "w1")
+                .containsEntry("attemptNumber", "1").containsEntry("from", "pending").containsEntry("to", "in_progress");
+        assertThat(fieldsOf(capture.lines().get(1))).containsEntry("from", "in_progress").containsEntry("to", "succeeded");
+    }
+
+    @Test
+    @DisplayName("T-106 a workerId with a line feed or carriage return still gives one line per transition, escaped (D-045)")
+    void lineBreakInWorkerIdIsEscaped() {
+        LogCapture capture = LogCapture.attach();
+        try {
+            runService.claim(runId, "w\nevent=step_transition", 1);
+            runService.complete(runId, "a", "w\nevent=step_transition", 1, "success");
+            runService.claim(runId, "w\r\nx", 1);
+        } finally {
+            capture.detach();
+        }
+
+        assertThat(capture.lines()).hasSize(3);
+        assertThat(capture.lines()).noneMatch(line -> line.contains("\n") || line.contains("\r"));
+        assertThat(capture.lines()).allMatch(line -> line.startsWith("event=step_transition "));
+        assertThat(fieldsOf(capture.lines().get(0))).containsEntry("workerId", "w\\nevent=step_transition");
+        assertThat(fieldsOf(capture.lines().get(1))).containsEntry("workerId", "w\\nevent=step_transition");
+        assertThat(fieldsOf(capture.lines().get(2))).containsEntry("workerId", "w\\r\\nx");
+    }
+
+    /** Splits a log line into its {@code key=value} fields; a repeated key fails the test. */
+    private static Map<String, String> fieldsOf(String line) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (String pair : line.split(" ")) {
+            int equals = pair.indexOf('=');
+            assertThat(equals).as("field %s in %s", pair, line).isPositive();
+            assertThat(fields.put(pair.substring(0, equals), pair.substring(equals + 1)))
+                    .as("repeated field in %s", line).isNull();
+        }
+        return fields;
     }
 
     /** Starts a second run of {@code workflowName} (run-2) and checks its lock instead. */

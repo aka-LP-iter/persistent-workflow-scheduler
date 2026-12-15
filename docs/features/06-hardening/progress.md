@@ -12,13 +12,13 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] `ReadinessOracle` public, I-9 added (`assertSnapshotUnchanged`)
 - [x] Tests written: T-104 (200 seeds plus one test that both endings are reached). Checked by mutation: dropping the retry's ready-set add fails 181 seeds on I-10
 - [x] `./mvnw test` green (733 tests)
-- [ ] Committed: `<hash>`
+- [x] Committed: `f29adfd`
 
 ## Phase 3: Stress test and captured logs
-- [ ] Tests written: T-103, T-106
-- [ ] Code written (none expected)
-- [ ] `./mvnw test` green
-- [ ] `ConcurrentStressTest` passed 3 times
+- [x] Tests written: T-103, T-106
+- [x] Code written (none expected, none written)
+- [x] `./mvnw test` green (736 tests)
+- [x] `ConcurrentStressTest` passed 3 times (about 0.15 s each)
 - [ ] Committed: `<hash>`
 
 ## Phase 4: Timing sanity check
@@ -86,4 +86,4 @@ Updated by the implement session after every step, so a new session can resume.
 - Phase 1 done. `AcceptanceScenarioTest` has its own context key (an unused inline property), because the `model-publish` workflow it leaves in its last context would otherwise collide with `WorkflowApiTest`.
 
 ## Deviations from plan
-- None.
+- Phase 3, test detail only: a repeated completion in T-103 may also get `WORKER_MISMATCH` (the step was retried and claimed by another worker since), not only `STEP_NOT_IN_PROGRESS` or `ATTEMPT_MISMATCH` as the plan says. This follows from D-017's check order; the test accepts all three.
