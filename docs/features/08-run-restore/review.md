@@ -31,6 +31,8 @@ Suggested fix: in `checkStoredStep`, require `allDependenciesSucceeded` whenever
 AGENTS.md ("Workflow" and "Git and GitHub rules") asks for research → plan → implement → review → close, each committed on the branch. This branch has one commit (`34e225f`). It holds the decision, the doc updates, the code and the tests. There is no `docs/features/08-run-restore/` folder, and no `research.md`, `plan.md` or `progress.md`. So I could not check the code against a plan, as step 1 of the review asks. I reviewed it against D-072, the slice entry in `slices.md` and the test plan instead. The human decides whether to accept this for a post-submission slice. If accepted, `handoff.md` should say so, and so should the slices row in `STATUS.md`.
 
 ### S-3 T-115's "exercise's example" is only the failure variant
+**Fixed after review:** `exerciseExample` now runs the success path to `succeeded`; the failure path is `exerciseFailureVariant`.
+
 `src/test/java/com/kjhaveri/scheduler/application/SnapshotStoreTest.java:41-66`
 
 T-115 lists "the exercise's example and failure variant". The single test, `exerciseExample`, runs only the failure path (`validate-schema` fails twice, then two steps are blocked), even though its display name names both. The success path (spec §6 example, run ends `succeeded`) is covered only indirectly, through the random seeds. Add the success walk-through, or rename the test and narrow the T-115 row.
@@ -38,18 +40,28 @@ T-115 lists "the exercise's example and failure variant". The single test, `exer
 ## Nits
 
 ### N-1 `restore` can throw `NullPointerException` instead of the documented `IllegalArgumentException`
+**Fixed after review:** `restore` rejects a missing definition (T-114), and design §8.1 says the adapter rebuilds the definition through `DefinitionValidator`.
+
 `Run.java:81-107`. A snapshot with a `null` definition, or a definition whose step depends on an unknown step, fails with an NPE from `stored.get(dependency).status()` (`Run.java:101`, `:120-124`) or from `definition.steps()`. The message does not name the run. `WorkflowDefinition` has a public constructor and does not validate itself (`WorkflowDefinition.java:6`: "Only `DefinitionValidator` creates it"). So a future adapter that builds the definition from JSON without the validator hits this case. Either check `definition != null` in `restore`, or say in design §8.1 that the adapter must rebuild the definition through `DefinitionValidator`.
 
 ### N-2 `afterSave` runs before the commit in a database adapter
+**Fixed after review:** design §8.1 and the `update` Javadoc say `afterSave` runs before `COMMIT`, and what a failed commit leaves behind.
+
 `RunRepository.java:46-54`. The Javadoc says `afterSave` runs "still under the lock" after storing. In the PostgreSQL design (§8.1), that point is before `COMMIT`. A failed commit would leave `step_transition` log lines for a change that never happened. This is harmless in memory. D-072's trade-off, or design §8.1, should say whether `afterSave` runs before or after commit.
 
 ### N-3 The snapshot store's lock and row can be briefly out of step
+**Fixed after review:** `inTransaction` finds the run by its row, and the lock is put first.
+
 `src/test/java/com/kjhaveri/scheduler/application/SnapshotRunRepository.java:33-36, 68-81`. `createIfAbsent` puts the lock before the row, and `inTransaction` checks only the lock. If a `read` lands between the two puts, it calls `Run.restore(null)`. Today nothing reaches a run id before `createIfAbsent` returns, so this cannot happen. Checking `rowsById` in `inTransaction`, or putting the row first, would make the test store match its "shaped like a database adapter" Javadoc.
 
 ### N-4 Stale decision reference in design §3
+**Fixed after review.**
+
 `docs/design.md:51` still heads the in-memory store's bullet with "(D-057, from slice 03)". D-057 is now superseded. Add D-072 there.
 
 ### N-5 Weak check in a T-114 case name
+**Fixed after review:** comment added.
+
 `RunRestoreTest.java:128` "I-5 pending with a failed dependency" sets `a = failed` and relies on `b` and `c` staying `pending`. That is correct, but the name describes the broken step (`b`), and the replacement shown is `a`. A short comment would make the case easier to read.
 
 ## Checklist

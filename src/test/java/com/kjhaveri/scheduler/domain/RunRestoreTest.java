@@ -125,6 +125,7 @@ class RunRestoreTest {
                         steps -> with(steps, step("b", SUCCEEDED, 1, "w"))),
                 broken("I-4 in_progress with a dependency not succeeded",
                         steps -> with(steps, step("b", IN_PROGRESS, 1, "w"))),
+                // a fails, but its dependents b and c stay pending instead of blocked.
                 broken("I-5 pending with a failed dependency", steps -> with(steps, step("a", FAILED, 1, "w"))),
                 broken("I-6 blocked with an attempt", steps -> with(with(with(with(steps,
                         step("a", FAILED, 1, "w")), step("b", BLOCKED, 0, null)),
@@ -155,7 +156,7 @@ class RunRestoreTest {
     }
 
     @Test
-    @DisplayName("T-114 restore rejects a negative version, and a blank runId or requestId")
+    @DisplayName("T-114 restore rejects a negative version, a blank runId or requestId, and a missing definition")
     void restoreRejectsBrokenIdentity() {
         RunSnapshot good = new Run("run-1", "req-1", DEFINITION).snapshot();
 
@@ -168,6 +169,10 @@ class RunRestoreTest {
         assertThatThrownBy(() -> Run.restore(
                 new RunSnapshot("run-1", null, DEFINITION, 0, good.steps())))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Run.restore(
+                new RunSnapshot("run-1", "req-1", null, 0, good.steps())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("run-1");
     }
 
     /** Restores the run's snapshot and checks it matches the run in every way the oracle can see. */

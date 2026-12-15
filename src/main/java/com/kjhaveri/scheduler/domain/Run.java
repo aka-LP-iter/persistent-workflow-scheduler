@@ -84,7 +84,9 @@ public final class Run {
         require(!IdRules.isMissing(runId), runId, "runId is blank");
         require(!IdRules.isMissing(snapshot.requestId()), runId, "requestId is blank");
         require(snapshot.version() >= 0, runId, "version is negative");
+        require(snapshot.definition() != null, runId, "the definition is missing");
 
+        // Trusted as valid (D-042): an adapter rebuilds it through DefinitionValidator (design §8.1).
         WorkflowDefinition definition = snapshot.definition();
         Map<String, RunSnapshot.Step> stored = new HashMap<>();
         for (RunSnapshot.Step step : snapshot.steps()) {

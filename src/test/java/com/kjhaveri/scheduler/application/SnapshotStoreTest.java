@@ -38,8 +38,33 @@ class SnapshotStoreTest {
             new StepDefinitionDraft("publish-event", 7, 1, List.of("persist-metadata", "write-audit"))));
 
     @Test
-    @DisplayName("T-115 the exercise's example and its failure variant give the same results over a snapshot-only store")
+    @DisplayName("T-115 the exercise's example runs to succeeded over a snapshot-only store")
     void exerciseExample() {
+        RunService runService = runService(new SnapshotRunRepository());
+
+        String runId = runService.startRun("model-publish", "req-1001").runId();
+        assertThat(runService.claim(runId, "worker-a", 2)).containsExactly(new ClaimedStep("load-model", 1));
+        runService.complete(runId, "load-model", "worker-a", 1, "success");
+        assertThat(runService.claim(runId, "worker-a", 2))
+                .containsExactly(new ClaimedStep("validate-schema", 1), new ClaimedStep("write-audit", 1));
+        runService.complete(runId, "validate-schema", "worker-a", 1, "success");
+        runService.complete(runId, "write-audit", "worker-a", 1, "success");
+        assertThat(runService.claim(runId, "worker-b", 2)).containsExactly(new ClaimedStep("persist-metadata", 1));
+        runService.complete(runId, "persist-metadata", "worker-b", 1, "success");
+        assertThat(runService.claim(runId, "worker-b", 2)).containsExactly(new ClaimedStep("publish-event", 1));
+
+        CompletionOutcome last = runService.complete(runId, "publish-event", "worker-b", 1, "success");
+
+        assertThat(last.runStatus()).isEqualTo(RunStatus.SUCCEEDED);
+        RunSummary summary = runService.getSummary(runId);
+        assertThat(summary.runStatus()).isEqualTo(RunStatus.SUCCEEDED);
+        assertThat(summary.steps()).extracting(RunSummary.Step::status).containsOnly(StepStatus.SUCCEEDED);
+        assertThat(runService.claim(runId, "worker-a", 2)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-115 the exercise's failure variant gives the same results over a snapshot-only store")
+    void exerciseFailureVariant() {
         RunService runService = runService(new SnapshotRunRepository());
 
         String runId = runService.startRun("model-publish", "req-1001").runId();

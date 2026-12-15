@@ -48,7 +48,7 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 
 ## 3. Storage (D-002)
 - `InMemoryWorkflowDefinitionRepository`: `ConcurrentHashMap<String, WorkflowDefinition>`; `putIfAbsent` makes duplicate registration atomic.
-- `InMemoryRunRepository` (D-057, from slice 03):
+- `InMemoryRunRepository` (D-057 from slice 03, then D-072 from slice 08):
   - `ConcurrentHashMap<String, RunEntry>` by `runId`, where an entry holds the `Run` and its lock, created together
   - `ConcurrentHashMap<IdempotencyKey, String>` mapping `(workflowName, requestId)` → `runId`
   - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run, with its lock (NFR-3).
@@ -147,7 +147,9 @@ CREATE INDEX ready_step ON step_state (run_id, priority DESC, step_id)
   WHERE status = 'pending' AND unmet_dependencies = 0;
 ```
 
-- **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load the steps into `Run.restore`, run the same domain method, write the changed rows from `Run.snapshot()` (status, attempt count, worker, and `unmet_dependencies`, which the adapter recomputes for the index), `COMMIT`. All instances serialize on the run row. Skip mode is `FOR UPDATE SKIP LOCKED`: no row means busy or unknown.
+- **Lock per run → row lock:** `BEGIN; SELECT … FROM workflow_run WHERE run_id = ? FOR UPDATE;` load the steps into `Run.restore`, run the same domain method, write the changed rows from `Run.snapshot()` (status, attempt count, worker, and `unmet_dependencies`, which the adapter recomputes for the index), call `afterSave`, `COMMIT`. All instances serialize on the run row. Skip mode is `FOR UPDATE SKIP LOCKED`: no row means busy or unknown.
+  - The definition is stored as JSON and rebuilt through `DefinitionValidator`, never with the record constructor, because `Run.restore` trusts it to be valid (D-042) and checks only the step states against it.
+  - `afterSave` (the `step_transition` log lines, D-061) runs before `COMMIT`, while the row is still locked, so a run's lines stay in order across instances. If the commit then fails, the lines describe a change that was not stored; they are diagnostics, not the record of truth.
 - **Run ids → database sequence:** the in-process counter (D-015) would hand out the same `run-N` on two instances, or again after a restart.
 - **Idempotent start → unique constraint:** `INSERT … ON CONFLICT (workflow_name, request_id) DO NOTHING RETURNING run_id`; if nothing returns, read the existing run.
 - **Ready set → partial index (D-054):** `unmet_dependencies` is updated in the same transaction as the status change, and the `ready_step` index is the ready set. `priority` is copied into `step_state` from the definition for this index.

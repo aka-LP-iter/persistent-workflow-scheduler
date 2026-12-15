@@ -47,7 +47,8 @@ public interface RunRepository {
      * Applies {@code change} to the run under its lock, stores the run, then calls {@code afterSave} with the
      * result, still under the lock, so callers can record changes in the order they were applied (D-061).
      * If {@code change} throws, nothing is stored and {@code afterSave} is not called; the domain methods change
-     * nothing when they throw (state-machine §5).
+     * nothing when they throw (state-machine §5). A database adapter calls {@code afterSave} before it commits, so
+     * a failed commit leaves {@code afterSave}'s effects for a change that was not stored (design §8.1).
      *
      * @return empty if the run is unknown, or, under {@link LockMode#SKIP}, if another caller holds it
      */

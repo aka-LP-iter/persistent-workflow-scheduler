@@ -31,6 +31,7 @@ final class SnapshotRunRepository implements RunRepository {
         boolean[] created = {false};
         String runId = runIdsByKey.computeIfAbsent(List.of(workflowName, requestId), key -> {
             RunSnapshot row = newRun.get().snapshot();
+            // Lock first: a run is found by its row, so once the row is there its lock is too.
             locksById.put(row.runId(), new ReentrantLock());
             rowsById.put(row.runId(), row);
             created[0] = true;
@@ -66,10 +67,10 @@ final class SnapshotRunRepository implements RunRepository {
 
     /** Lock the row, load it into a new {@link Run}, apply, unlock. */
     private <T> Optional<T> inTransaction(String runId, LockMode mode, Function<Run, T> work) {
-        Lock lock = locksById.get(runId);
-        if (lock == null) {
+        if (!rowsById.containsKey(runId)) {
             return Optional.empty();
         }
+        Lock lock = locksById.get(runId);
         if (mode == LockMode.WAIT) {
             lock.lock();
         } else if (!lock.tryLock()) {
