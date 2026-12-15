@@ -1,7 +1,7 @@
 ---
 slice: 03-claim
 phase: research
-git_commit: d34171f
+git_commit: c492913
 date: 2026-12-15
 status: draft
 ---
@@ -39,7 +39,8 @@ The main risks are decisions no doc makes yet: the claim check order, when `Run.
 - state-machine I-10: in the ready set ⇔ `pending` and `unmetDependencies == 0`.
 - state-machine I-11: `unmetDependencies` = the distinct dependencies that are not `succeeded`.
 - state-machine §5: load → domain method → save under the run lock. The domain method applies everything or throws first.
-- design §1 and §2 (platforms, D-056): only `RunService` uses `RunRepository`, and only `WorkflowService` uses `WorkflowDefinitionRepository`. Calls go Dispatch → Run → Workflow.
+- design §1 (platforms, D-056): three platforms, each one service plus the store only it uses. Run owns runs, their steps and ready sets, each run's lock and the `(workflowName, requestId)` index, and changes them through start, claim within one run, and complete. Calls go Dispatch → Run → Workflow. Run reads a definition only when a run starts and keeps a snapshot. An ArchUnit test checks that only the owning service uses a store (T-54). The layer diagram puts `ClaimOrder` in `domain`.
+- design §3 (storage, D-057): `InMemoryRunRepository` holds a `ConcurrentHashMap<String, RunEntry>` by `runId`, where an entry holds the `Run` and its lock, created together. It also holds the idempotency map `(workflowName, requestId)` → `runId`, whose `computeIfAbsent` creates exactly one run "with its lock" (NFR-3). The repository stores the `Run` itself, not a copy, so it is only used under its lock (D-051). Nothing outside the aggregate holds references to its `StepState`s. `DispatchService`'s `lastServed` map is slice 05b, not this slice.
 - design §2: `StepState` gets `unmetDependencies` and one method per transition that checks the current status. `Run` gets the ready set, `version`, `claim(workerId, maxCount)` and `hasRunnableSteps()`. `ClaimOrder` is a comparator and the one home of R-3.
 - design §4: the lock is a `ReentrantLock` stored with the run, returned by `RunRepository.findLock(runId)`, and taken and released by `RunService`. Claim and complete go through one method built on `withRunLock` that also saves. A run lock is the only lock in the service.
 - design §5 (readiness, claim within one run): the ready set is a `TreeSet` sorted by `ClaimOrder`. A claim takes the first `maxCount` steps and applies T1 to each, in O(k log n). A finished run's set is empty, so the claim returns `[]` "with no special case". The full scan stays in the tests as an oracle.
@@ -67,7 +68,7 @@ The main risks are decisions no doc makes yet: the claim check order, when `Run.
 - `domain/IdRules.java:12-20`: `checkRequestId`, with the package-private helpers `isMissing` (line 22) and `isTooLong` (line 26) and `MAX_LENGTH` 128 (line 6). **Add** `checkWorkerId` next to it, reusing `ID_TOO_LONG`.
 - `domain/ErrorCode.java:9-16`: has no `WORKER_ID_REQUIRED` or `INVALID_MAX_COUNT` yet. **Add both.**
 - `domain/DomainException.java`: reused.
-- `persistence/InMemoryRunRepository.java:17-36`: two maps, `runsById` (line 17) and `runIdsByKey` (line 18). `createIfAbsent` (lines 21-31) puts the run in `runsById` inside `computeIfAbsent` before the key is published. **Change:** `runsById` becomes a map of entries holding the run and its lock, created together in the same callback (D-057), and `findLock` and `save` are added. `save` can stay a no-op apart from an existence check, because runs are stored by reference (D-051).
+- `persistence/InMemoryRunRepository.java:17-36`: two maps, `runsById` (line 17) and `runIdsByKey` (line 18). `createIfAbsent` (lines 21-31) puts the run in `runsById` inside `computeIfAbsent` before the key is published. **Change:** `runsById` becomes `ConcurrentHashMap<String, RunEntry>`, where each entry holds the run and its lock, created together in the same callback (D-057, design §3). `findLock` and `save` are added. `save` can stay a no-op apart from an existence check, because runs are stored by reference (D-051).
 - `application/RunService.java:16-69`: `startRun` (lines 33-42) checks in D-049 order. `newRun` (lines 48-52) calls `locks.create` (D-044, superseded). The private `withRunLock` (lines 55-63) uses `RunLocks.find`, then `repository.findById`, and has no save. `runNotFound()` is at lines 65-68. **Change:** take the lock from `repository.findLock`, add the save-on-change method, and add `claim(runId, workerId, maxCount)` with logging.
 - `application/RunLocks.java:12-26`: **to be removed** (D-057).
 - `application/RunIdGenerator.java`, `application/StartedRun.java`: unchanged.
@@ -95,7 +96,7 @@ The main risks are decisions no doc makes yet: the claim check order, when `Run.
 - `domain/ClaimedStep` (or a similar record): `stepId` and `attemptNumber`. The plan must also decide what the application layer needs for the log line.
 - `domain/IdRules.checkWorkerId`, and the `ErrorCode` values `WORKER_ID_REQUIRED` and `INVALID_MAX_COUNT`. The plan decides where the `maxCount` check lives: in the domain (`Run.claim`, or a small rule next to `IdRules`) or in the application layer.
 - `domain/RunRepository`: `save(Run)` and `findLock(runId)`.
-- `persistence/InMemoryRunRepository`: one entry per run holding the run and its `ReentrantLock` (D-057), plus `findLock` and `save`.
+- `persistence/InMemoryRunRepository`: a `RunEntry` per run holding the run and its `ReentrantLock`, created inside `createIfAbsent` (D-057, design §3), plus `findLock` and `save`. `RunService.newRun` stops creating the lock.
 - `application/RunService`:
   - `withRunLock` uses `findLock`
   - one private method for changes that saves
@@ -131,7 +132,7 @@ Related rows not in scope, which the plan should keep in mind:
 - **CONFLICT (minor, doc vs doc): a special case for a finished run.**
   - `slices.md` 03-claim says under "Not doing": "Claim-on-finished-run returns `[]` once run status exists for real; the check can be written now and fully tested in slice 5." `slices.md` 05 also lists "claim on finished run returns `[]`" under Delivers.
   - `design.md` §5 (Readiness) says: "A finished run's set is always empty, so a claim on it returns `[]` with no special case (D-007)."
-  - So one doc implies an explicit check and the other says none is needed. I have not resolved this. My reading is that design §5, which comes from the later decision D-054, is the intended behaviour, and the slices.md notes are left over from before D-054. But the human should confirm, and slices.md may need a one-line fix.
+  - So one doc implies an explicit check and the other says none is needed. Commit `c492913` edited the 03-claim entry but left this note as it was. I have not resolved this. My reading is that design §5, which comes from the later decision D-054, is the intended behaviour, and the slices.md notes are left over from before D-054. But the human should confirm, and slices.md may need a one-line fix.
 - **Claim check order is undecided.** Spec §2.3 lists the errors but not which wins, for example for an unknown run with a blank `workerId`. The precedents are D-017 for completion (run exists first, then input) and D-049 for start (workflow exists first, then `requestId`). Both put "not found" first. The plan needs a new decision entry. It should also say where `maxCount` is checked relative to `workerId`, because T-46 and T-47 test them separately but a request can break both.
 - **When `Run.version` goes up** is not stated in any doc (as handoff 02 says). Options:
   - every save through the change method
@@ -147,4 +148,5 @@ Related rows not in scope, which the plan should keep in mind:
 - **T-48 at level U:** "no lock or entry is created" is checked at the repository or service level. Today `RunRepository` has no way to count entries, so the test may need `findLock(unknown)` and `findById(unknown)` to both be empty after the call, rather than inspecting maps.
 - **`maxCount` binding:** the request field must be `Integer`, so a missing or `null` value reaches validation as `null` and becomes `INVALID_MAX_COUNT`, not `MALFORMED_REQUEST`. A JSON `null` for `workerId` must give `WORKER_ID_REQUIRED` (`IdRules.isMissing` already treats `null` as missing).
 - **Domain pre-check for atomicity (state-machine §5):** `Run.claim` must validate before changing anything. If the `maxCount` and `workerId` checks live in the domain, they must run before the first T1.
-- **Baseline:** STATUS.md reports 243 green tests at d34171f. I did not re-run them in this read-only phase.
+- **STATUS.md is slightly stale (doc vs repo, not a design conflict):** it says slice 02 is "PR open, tag on merge", but the `slice-02` tag exists and the slice 02 work is on `main`. `/close-slice 03-claim` rewrites STATUS.md anyway.
+- **Baseline:** STATUS.md reports 243 green tests. The code has not changed since `d34171f`, because `c492913` changed only `docs/STATUS.md` and `docs/slices.md`. I did not re-run the tests in this read-only phase.
