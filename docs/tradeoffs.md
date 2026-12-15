@@ -34,6 +34,7 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-056 Each platform owns its data | A read across platforms goes through the owner's service, which can cost more than reading the data directly. The packages don't show the platforms | Each platform can become its own service and database; Run publishes events instead of others reading its tables |
 | D-057 Lock stored with the run | The repository port names a `java.util.concurrent` lock. One lock object per run until restart | The repository's row lock, `SELECT … FOR UPDATE` |
 | D-051 Only the change method saves a run | A change that skips it is never saved, and in memory no test notices | Reads are plain queries, only changes write |
+| D-063 Run store lists its ids; run lock waited for or skipped | Listing grows with every run ever started, finished ones included. The lock methods carry a mode most callers set to wait | `ready_step` partial index instead of listing; `FOR UPDATE SKIP LOCKED` and `FOR UPDATE` (design §8.1) |
 | D-060 `version` bumped once per change, inside `Run` | Each new changing method must remember to bump it, checked by a test per method. Nothing reads it in memory | `UPDATE … WHERE version = ?` with the loaded version, or unused under the row lock (design §8.1) |
 | D-053 The assessment outranks our docs | Rules it fixes, such as claim order and claims per run, can't be changed for throughput | Product requirements or an API contract owned outside the team |
 
@@ -69,6 +70,8 @@ Places where we are stricter than the exercise, add to it, or settle something i
 | D-010 Immediate retry | A struggling dependency is hit again at once | Backoff with jitter, stored as a next-eligible time per step |
 | D-054 Readiness tracked as it changes | Counters and the ready set must stay in step with statuses; a missed update leaves a step stuck or runs it early. A success costs O(d log n) instead of O(1). Guarded by I-10, I-11 and a test that compares with a full scan | `unmet_dependencies` column updated in the same transaction, and a partial index on ready steps (design §8.1) |
 | D-058 Claim from any run, least recently served first | Each claim looks at every run, finished ones included. A busy run is skipped for that claim. Turns ignore run size and priority. Workers still poll when nothing is ready | `ready_step` index plus Dispatch's own `run_turn` table, with `FOR UPDATE SKIP LOCKED` (design §8.1); long polling (§8.6); weighted turns if some runs matter more |
+| D-064 Turn ties compare `runId` as text | Among never-served runs, `run-10` goes before `run-2`, not in start order | Tie-break by whatever the `run_turn` index gives cheaply; fairness does not depend on it |
+| D-065 Turn order exact only for claims that don't overlap | Under heavy concurrent polling, turns are approximately fair. Each step is still claimed once | `run_turn` rows taken with `FOR UPDATE SKIP LOCKED`, so overlapping claims pick different runs (design §8.1) |
 | D-011 `attemptCount` counts claims | A crashed worker uses up an attempt | Matches lease expiry counting as a failed attempt |
 | D-012 Only the last worker is kept | No history of earlier attempts | `step_attempt` table (design §8.3) |
 | D-016 Blocking applied at once | The failing completion does the whole cascade inside the lock | Same transaction, with one batch update |

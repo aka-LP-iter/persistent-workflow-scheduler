@@ -51,6 +51,7 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
   - `ConcurrentHashMap<String, RunEntry>` by `runId`, where an entry holds the `Run` and its lock, created together
   - `ConcurrentHashMap<IdempotencyKey, String>` mapping `(workflowName, requestId)` → `runId`
   - Start run uses `computeIfAbsent` on the idempotency map so two simultaneous starts create exactly one run, with its lock (NFR-3).
+  - `runIds()` copies the key set of the run map: every run id, weakly consistent, so a run created during the call may be missing (D-063).
 - `DispatchService` keeps `ConcurrentHashMap<String, Long>` of `lastServed` per `runId` and an `AtomicLong` turn counter (D-058). Not behind a port: it is a hint, and losing it on restart costs fairness only.
 - Each `Run` keeps the definition it started with as its snapshot. The repository stores the `Run` itself, not a copy, so it is only used under its lock (D-051). Nothing outside the aggregate holds references to its `StepState`s.
 
@@ -58,9 +59,10 @@ The `Run` precomputes a reverse dependency map (step → its dependents) at crea
 - One `ReentrantLock` per run, stored with the run and created with it (D-057). `RunRepository.findLock(runId)` returns it; the application layer takes and releases it.
 - `RunService.withRunLock(runId, fn)` is the only way to reach a run: look up the lock (none → `404 RUN_NOT_FOUND`) → lock → `repository.findById` → `fn` → unlock (in `finally`). It does not save.
 - Claim and complete go through one method built on `withRunLock`, which also calls `repository.save` before unlocking (D-051), then writes the change's `step_transition` log lines, still before unlocking (D-061). It is the only way to change a run.
+- Both methods take a lock mode (D-063): wait (`lock()`) for start, summary, claim within one run and complete; skip (`tryLock()`, giving nothing for a busy run) for `runsWithRunnableSteps()` and `tryClaim`.
 - Claims on different runs never share a lock (NFR-2). A run lock is the only lock in the service.
 - A claim from any run uses `tryLock`: a run that another operation holds is skipped, never waited for (D-058). It holds one run lock at a time, so it can't deadlock.
-- A run change updates nothing outside the run. `DispatchService` updates its own `lastServed` map after a turn, outside any run lock.
+- A run change updates nothing outside the run. `DispatchService` updates its own `lastServed` map after a turn, outside any run lock. So two claims from any run at the same moment can read the same `lastServed` values and serve the same run first; turn order is exact only between claims that do not overlap (D-065).
 - Reads (`summary`) also take the lock, so they never see a half-applied claim or cascade. Contention is per run and operations are microseconds, so this is cheap and keeps reasoning simple.
 - Why not `synchronized` on the `Run` object: a lock keyed by id maps one-to-one onto a database row lock later (§8).
 
@@ -84,12 +86,12 @@ Cost O(k log n) for k claimed steps. A success costs O(d log n) for d dependents
 **Claim from any run (D-058)**
 `DispatchService` does this, using only `RunService`:
 1. Ask `RunService.runsWithRunnableSteps()`. It `tryLock`s each run, reads `hasRunnableSteps()`, and leaves out runs whose lock is held.
-2. Order those runs by `lastServed`, lowest first. A run never served counts as 0. Ties go by `runId`.
+2. Order those runs by `lastServed`, lowest first. A run never served counts as 0. Ties go by `runId` compared as text (D-064); they only happen between never-served runs, because every turn gets a new counter value.
 3. Go through them in that order. For each, `RunService.tryClaim(runId, workerId, 1)`: `tryLock`, then the claim within one run for one step. A busy run, or one drained since step 1, gives nothing and is passed over. Each run that gives a step gets the next counter value as its `lastServed`.
 4. Repeat the pass over the runs that gave a step, until `maxCount` steps are claimed or a pass claims nothing.
 5. Return the claimed steps, each with its `runId`, in the order claimed.
 
-- Runs take turns one step at a time, so neither a big run nor a big `maxCount` can hold up a small run. A run that waits has the lowest `lastServed`, so it goes before any run served after it (NFR-23).
+- Runs take turns one step at a time, so neither a big run nor a big `maxCount` can hold up a small run. A run that waits has the lowest `lastServed`, so it goes before any run served after it (NFR-23), for claims that do not overlap (D-065).
 - Priority orders steps within a run only. Priorities in different workflows are set by different clients and can't be compared.
 - One run lock is held at a time, and never waited for.
 - Cost: one `tryLock` per run for step 1, finished runs included, plus one per step claimed. Fine for the NFR-9 target of 1,000 ready runs. The Run platform could keep its own set of unfinished runs if this grows.

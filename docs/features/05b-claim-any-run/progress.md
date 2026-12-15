@@ -27,7 +27,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [ ] Committed: `<hash>`
 
 ## Notes for a resuming session
-- Plan proposes D-063 (port `runIds()` and lock mode), D-064 (ties by `runId` as text), D-065 (NFR-23 holds for non-overlapping claims). Check they were approved and added to decisions.md before starting.
+- Plan approved 2026-12-15. D-063 (port `runIds()` and lock mode), D-064 (ties by `runId` as text) and D-065 (NFR-23 holds for claims that do not overlap) are in decisions.md.
 
 ## Deviations from plan
 - None yet.

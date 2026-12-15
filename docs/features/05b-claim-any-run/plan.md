@@ -4,7 +4,7 @@ phase: plan
 based_on: docs/features/05b-claim-any-run/research.md
 git_commit: e92e46b
 date: 2026-12-15
-status: draft
+status: approved
 ---
 
 # Plan: Claim from any run
@@ -30,7 +30,7 @@ Workers can claim from any run with `POST /claims` (spec §2.8). Ready runs take
 - Any change to the per-run claim (§2.3), complete (§2.4), summary, or their responses. `ClaimedStep` and `ClaimedStepResponse` are unchanged.
 - A Run-platform list of unfinished runs. `runsWithRunnableSteps()` looks at every run, finished ones included (D-058 trade-off). Timing with 1,000 ready runs is T-107, slice 06.
 - Cleaning up `lastServed` entries for finished runs. The map grows by one entry per run served, like the run store itself (D-002).
-- A dispatch-wide lock to make concurrent claims from any run see each other's turns (see proposed D-065).
+- A dispatch-wide lock to make concurrent claims from any run see each other's turns (see D-065).
 - Golden scenarios, the stress test T-103, the randomized invariant test T-104, metrics (slice 06).
 - Making `TestWorkflows` or `ReadinessOracle` public. `application` tests use small local builders.
 
@@ -47,7 +47,7 @@ The log-line mapping in `claim` moves to a private `claimLogLines(runId, workerI
 
 **Dispatch platform (`application/DispatchService`).** Holds `ConcurrentHashMap<String, Long> lastServed` and `AtomicLong turnCounter` (design §3), depends only on `RunService`. `claim(workerId, maxCount)`:
 1. `IdRules.checkWorkerId(workerId)`, then `Run.checkMaxCount(maxCount)`: same codes and order as §2.3 minus the run check. No lock is taken before they pass. Never `404`.
-2. `runService.runsWithRunnableSteps()`, sorted by `lastServed` (missing = 0), ties by `runId` with `String.compareTo` (proposed D-064). The sort is a private static comparator in `DispatchService`: it reads Dispatch's own data, so it lives with it (design §3); it is one method with one reason to change.
+2. `runService.runsWithRunnableSteps()`, sorted by `lastServed` (missing = 0), ties by `runId` with `String.compareTo` (D-064). The sort is a private static comparator in `DispatchService`: it reads Dispatch's own data, so it lives with it (design §3); it is one method with one reason to change.
 3. Pass over the list: `runService.tryClaim(runId, workerId, 1)`. A run that gives a step gets `lastServed = turnCounter.incrementAndGet()`, written after `tryClaim` returns, so outside any run lock (design §4). Runs that gave nothing are dropped from later passes.
 4. Repeat passes over the runs that gave a step, in the same order, until `maxCount` steps or a pass claims nothing.
 5. Return `List<DispatchedStep>` in the order claimed.
@@ -100,7 +100,7 @@ The log-line mapping in `claim` moves to a private `claimLogLines(runId, workerI
   - T-91 (U): two ready runs with 3 runnable steps each (distinct priorities), one claim with `maxCount` 4 → run-1, run-2, run-1, run-2; each run's steps in claim order; each item carries its `runId`.
   - T-92: run A with 100 runnable steps, run B with 1; claims with `maxCount` 1 → B's step comes in the second claim.
   - T-93: runs X and Y served at different times by earlier claims, then run Z started (never served); repeated `maxCount` 1 claims → Z, X, Y, Z, X, Y.
-  - T-93 (ties): two never-served ready runs → the smaller `runId` first; with ten runs where only `run-10` and `run-2` are ready (the rest drained through the per-run claim, which leaves `lastServed` alone) → `run-10` first (`String.compareTo`, proposed D-064).
+  - T-93 (ties): two never-served ready runs → the smaller `runId` first; with ten runs where only `run-10` and `run-2` are ready (the rest drained through the per-run claim, which leaves `lastServed` alone) → `run-10` first (`String.compareTo`, D-064).
   - T-95 (U): no runs → `[]`; runs that are all drained or finished → `[]`.
   - T-96 (U): blank `workerId` → `WORKER_ID_REQUIRED`; 129 characters → `ID_TOO_LONG`; `maxCount` null, 0, -1 → `INVALID_MAX_COUNT`; blank `workerId` with `maxCount` 0 → `WORKER_ID_REQUIRED` (order); no step changed by a rejected claim.
   - Passes: `maxCount` larger than all runnable steps returns every runnable step once and stops (a pass that claims nothing ends the loop); a run that runs dry in pass 1 is not tried in pass 2.
@@ -146,14 +146,14 @@ The log-line mapping in `claim` moves to a private `claimLogLines(runId, workerI
 **Success criteria**
 - [ ] `./mvnw test` green
 - [ ] Spec §2.8 response example shape matches exactly
-- [ ] Docs touched at close, not now: STATUS codebase map and endpoint list; design §3 / §4 lines for `runIds()` and the lock mode once D-063 is approved
+- [ ] Docs touched at close, not now: STATUS codebase map and endpoint list; design §3 / §4 lines for `runIds()` and the lock mode (D-063 already updated design §3 and §4)
 
 ## Decisions needed or made
-Proposed, for the human to approve before `/implement-slice`. None changes the assessment.
+Approved by the human on 2026-12-15 and added to `decisions.md` as D-063, D-064 and D-065, with their affected docs. None changes the assessment.
 
-- **D-063 (proposed): The Run store lists its run ids, and one lock method has a wait mode and a skip mode.** `RunRepository.runIds()` returns every run id, weakly consistent (a run created during the call may be missing; the next claim sees it). `RunService` keeps one read method and one change method, each taking `WAIT` (`lock()`) or `SKIP` (`tryLock()`), so `tryClaim` saves and logs through the same code as `claim` (D-051, D-061). *Why:* design §5 needs `runsWithRunnableSteps()` to see every run, and no doc names the port method; a separate `tryLock` change method would weaken D-051's "one change method". *Affects:* design.md §3 and §4, tradeoffs.md. **Recommend: approve.**
-- **D-064 (proposed): Ties in turn order compare `runId` as text.** Two never-served runs are ordered by `String.compareTo` on `runId`, so `run-10` comes before `run-2`, the same rule as `stepId` in R-3. Ties can only happen between never-served runs, because every turn gets a new counter value. *Why:* R-8 and design §5 say "ties by `runId`" without saying how. Text order needs no knowledge of the `run-N` format (D-015). *Alternative:* compare the number in `run-N`, which ties dispatch to the id format. *Affects:* spec.md R-8, design.md §5, test-plan.md T-93, tradeoffs.md. **Recommend: text order.**
-- **D-065 (proposed): Turn order and NFR-23 hold between claims from any run that do not overlap.** Two claims from any run at the same moment can read the same `lastServed` values and both serve the same run first, so a run can get two turns while another waits. Safety is unaffected: each step is still claimed once, under its run lock. *Why:* NFR-23 already allows an exception for a busy run but not for stale turn order; making overlapping claims see each other would need a second, dispatch-wide lock, which design §4 rules out ("a run lock is the only lock in the service"). T-97 checks NFR-22 and NFR-23 single-threaded; T-98 checks only safety. *Affects:* spec.md NFR-23, design.md §4 and §5, test-plan.md T-97 and T-98 (wording), tradeoffs.md. *In production:* `FOR UPDATE SKIP LOCKED` on Dispatch's `run_turn` rows makes overlapping claims skip each other's chosen runs (design §8.1). **Recommend: approve.**
+- **D-063: The Run store lists its run ids, and one lock method has a wait mode and a skip mode.** `RunRepository.runIds()` returns every run id, weakly consistent (a run created during the call may be missing; the next claim sees it). `RunService` keeps one read method and one change method, each taking `WAIT` (`lock()`) or `SKIP` (`tryLock()`), so `tryClaim` saves and logs through the same code as `claim` (D-051, D-061). *Why:* design §5 needs `runsWithRunnableSteps()` to see every run, and no doc names the port method; a separate `tryLock` change method would weaken D-051's "one change method". *Affects:* design.md §3 and §4, tradeoffs.md. **Approved.**
+- **D-064: Ties in turn order compare `runId` as text.** Two never-served runs are ordered by `String.compareTo` on `runId`, so `run-10` comes before `run-2`, the same rule as `stepId` in R-3. Ties can only happen between never-served runs, because every turn gets a new counter value. *Why:* R-8 and design §5 say "ties by `runId`" without saying how. Text order needs no knowledge of the `run-N` format (D-015). *Alternative:* compare the number in `run-N`, which ties dispatch to the id format. *Affects:* spec.md R-8, design.md §5, test-plan.md T-93, tradeoffs.md. **Approved.**
+- **D-065: Turn order and NFR-23 hold between claims from any run that do not overlap.** Two claims from any run at the same moment can read the same `lastServed` values and both serve the same run first, so a run can get two turns while another waits. Safety is unaffected: each step is still claimed once, under its run lock. *Why:* NFR-23 already allows an exception for a busy run but not for stale turn order; making overlapping claims see each other would need a second, dispatch-wide lock, which design §4 rules out ("a run lock is the only lock in the service"). T-97 checks NFR-22 and NFR-23 single-threaded; T-98 checks only safety. *Affects:* spec.md NFR-23, design.md §4 and §5, test-plan.md T-97 and T-98 (wording), tradeoffs.md. *In production:* `FOR UPDATE SKIP LOCKED` on Dispatch's `run_turn` rows makes overlapping claims skip each other's chosen runs (design §8.1). **Approved.**
 
 ## Test-plan coverage check
 | Test ID | Phase | Test class |

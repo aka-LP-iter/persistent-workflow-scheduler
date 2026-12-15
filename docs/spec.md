@@ -150,7 +150,7 @@ Responses:
   - `succeeded` when every step is `succeeded`;
   - `failed` when no step is `pending` or `in_progress` and at least one is `failed` or `blocked`;
   - otherwise `running`.
-- R-8: Claim from any run: ready runs take turns, one step per turn, least recently served first; a run never served comes first. Priority orders steps within a run only (D-058).
+- R-8: Claim from any run: ready runs take turns, one step per turn, least recently served first; a run never served comes first. Ties go by `runId` compared as text, so `run-10` comes before `run-2` (D-064). Priority orders steps within a run only (D-058).
 
 ## 4. Validation
 ### 4.1 Workflow definition (all errors collected into `details`)
@@ -220,7 +220,7 @@ How problems are reported (D-031, D-046):
 
 **Work distribution** (D-058)
 - NFR-22: When some run has a runnable step and no other claim is running at the same time, a claim from any run returns at least one step. No worker waits while work exists.
-- NFR-23: No ready run starves: while a ready run waits, no other run gets two turns, unless the waiting run is busy with another operation at that moment.
+- NFR-23: No ready run starves: while a ready run waits, no other run gets two turns, unless the waiting run is busy with another operation at that moment. Guaranteed between claims from any run that do not overlap in time; overlapping claims may serve the same run more than once (D-065).
 
 **Durability**
 - NFR-10: None. State is in memory and lost on restart (D-002). README states this and the PostgreSQL path.
