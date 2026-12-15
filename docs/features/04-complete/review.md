@@ -97,3 +97,17 @@ No contradiction. Only a claimed step can be completed. A fail with attempts lef
 ### AGENTS.md design rules
 - No Spring in `domain`, and ArchUnit is green. The controller only maps (`RunController.java:44-49`). No new needless abstraction: `CompletionResult` and `CompletionOutcome` are a plain enum and a record. `RecordingRunRepository` is shared test code, not a production interface.
 - Names follow the glossary (`attemptNumber`, `workerId`, `stepStatus`, `runStatus`, ready set, `unmetDependencies`). Test display names carry their test IDs.
+
+## Fixes after review (2026-12-15)
+The human chose to fix S-1 and all nits. S-2 and S-3 are left for `/close-slice` to record in the handoff and STATUS.md. Slice 05's T-82 ("diamond, b fails, c still running") is the natural place for the S-2 test, if it goes on to let `c` succeed.
+
+| Finding | Fix |
+|---|---|
+| S-1 | `docs/test-plan.md` gains T-76 (log lines under the lock, in order, none for a rejection). `RunServiceLogTest` is named after T-76. D-061 **Affects** now lists `test-plan.md T-76`. `docs/slices.md` 04 tests are T-60 to T-76 |
+| N-1 | `StepState` guard messages now read "A step must be pending to be claimed, this one is in_progress" (lower-case status names). `StepStateTest` pins two of them |
+| N-2 | `RunServiceLogTest` and `RunServiceCompleteTest.rejectedCompletionSavesNothing` assert each rejection's `ErrorCode` |
+| N-3 | `CompleteApiTest.finalFailResponse` asserts the claim returns `b`. `RunCompleteTest.futureAttempt` asserts the setup claim is attempt 2 |
+| N-4 | `ConcurrentCompleteTest` labels the check "I-2", and its comment says I-7 is covered by `attemptCount == claims` |
+| N-5 | `CompleteApiTest.attemptNumberAsDecimal`: `"attemptNumber": 1.0` → `400 MALFORMED_REQUEST` |
+
+After the fixes, `./mvnw test` ran 447 tests with 0 failures. `ConcurrentCompleteTest` and `ConcurrentClaimTest` were green 3 runs in a row.

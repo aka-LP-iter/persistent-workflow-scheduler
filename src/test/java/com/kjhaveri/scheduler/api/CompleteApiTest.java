@@ -60,7 +60,8 @@ class CompleteApiTest {
     @DisplayName("T-71 fail on the last attempt (maxAttempts 1) returns stepStatus failed, attemptCount 1")
     void finalFailResponse() throws Exception {
         String runId = startRunAndClaimA("t71-failed");
-        claim(runId, "w1", 1); // b
+        claim(runId, "w1", 1)
+                .andExpect(content().json("[{\"stepId\": \"b\", \"attemptNumber\": 1}]", JsonCompareMode.STRICT));
 
         complete(runId, "b", "{\"workerId\": \"w1\", \"attemptNumber\": 1, \"result\": \"fail\"}")
                 .andExpect(status().isOk())
@@ -182,6 +183,16 @@ class CompleteApiTest {
         String runId = startRunAndClaimA("t68-string");
 
         complete(runId, "a", "{\"workerId\": \"w1\", \"attemptNumber\": \"1\", \"result\": \"success\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("D-030 attemptNumber sent as 1.0 is 400 MALFORMED_REQUEST")
+    void attemptNumberAsDecimal() throws Exception {
+        String runId = startRunAndClaimA("t68-decimal");
+
+        complete(runId, "a", "{\"workerId\": \"w1\", \"attemptNumber\": 1.0, \"result\": \"success\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }

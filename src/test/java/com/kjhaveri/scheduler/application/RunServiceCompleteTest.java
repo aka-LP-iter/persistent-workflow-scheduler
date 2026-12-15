@@ -97,11 +97,11 @@ class RunServiceCompleteTest {
     @Test
     @DisplayName("D-051 a rejected completion saves nothing, whether an input check or a domain check rejects it")
     void rejectedCompletionSavesNothing() {
-        catchThrowableOfType(DomainException.class, () -> runService.complete(runId, "a", "", 1, "success"));
-        catchThrowableOfType(DomainException.class, () -> runService.complete(runId, "a", "w1", 1, "done"));
-        catchThrowableOfType(DomainException.class, () -> runService.complete("run-404", "a", "w1", 1, "success"));
-        catchThrowableOfType(DomainException.class, () -> runService.complete(runId, "a", "w2", 1, "success"));
-        catchThrowableOfType(DomainException.class, () -> runService.complete(runId, "b", "w1", 1, "success"));
+        assertRejected(() -> runService.complete(runId, "a", "", 1, "success"), ErrorCode.WORKER_ID_REQUIRED);
+        assertRejected(() -> runService.complete(runId, "a", "w1", 1, "done"), ErrorCode.INVALID_RESULT);
+        assertRejected(() -> runService.complete("run-404", "a", "w1", 1, "success"), ErrorCode.RUN_NOT_FOUND);
+        assertRejected(() -> runService.complete(runId, "a", "w2", 1, "success"), ErrorCode.WORKER_MISMATCH);
+        assertRejected(() -> runService.complete(runId, "b", "w1", 1, "success"), ErrorCode.STEP_NOT_IN_PROGRESS);
 
         assertThat(repository.saves).isZero();
     }

@@ -1,5 +1,7 @@
 package com.kjhaveri.scheduler.domain;
 
+import java.util.Locale;
+
 /**
  * The live state of one step in one run. Never leaves its {@link Run}.
  * Each transition method guards its own status; {@link Run} never asks for a wrong one (design §2).
@@ -52,7 +54,7 @@ final class StepState {
      * @throws IllegalStateException if the step is not pending; the run never asks for that
      */
     int claim(String workerId) {
-        requireStatus(StepStatus.PENDING, "claimed");
+        requireStatus(StepStatus.PENDING, "be claimed");
         status = StepStatus.IN_PROGRESS;
         attemptCount += 1;
         lastWorkerId = workerId;
@@ -67,7 +69,7 @@ final class StepState {
 
     /** T3: in_progress → pending, when attempts are left (keeps I-3). {@code attemptCount} and worker stay. */
     void retry() {
-        requireStatus(StepStatus.IN_PROGRESS, "retried");
+        requireStatus(StepStatus.IN_PROGRESS, "be retried");
         if (!hasAttemptsLeft()) {
             throw new IllegalStateException("A step with no attempts left cannot be retried");
         }
@@ -89,7 +91,7 @@ final class StepState {
      * @return the new number of unmet dependencies
      */
     int dependencySucceeded() {
-        requireStatus(StepStatus.PENDING, "have a dependency succeed");
+        requireStatus(StepStatus.PENDING, "count a dependency as succeeded");
         if (unmetDependencies == 0) {
             throw new IllegalStateException("A step with no unmet dependencies cannot have one succeed");
         }
@@ -97,9 +99,15 @@ final class StepState {
         return unmetDependencies;
     }
 
+    /** Message such as "A step must be pending to be claimed, this one is in_progress". */
     private void requireStatus(StepStatus required, String action) {
         if (status != required) {
-            throw new IllegalStateException("Only a " + required + " step can " + action + ", this one is " + status);
+            throw new IllegalStateException(
+                    "A step must be " + nameOf(required) + " to " + action + ", this one is " + nameOf(status));
         }
+    }
+
+    private static String nameOf(StepStatus status) {
+        return status.name().toLowerCase(Locale.ROOT);
     }
 }

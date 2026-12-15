@@ -137,7 +137,7 @@ class RunCompleteTest {
     void futureAttempt() {
         assertRejectedWithoutChange(run -> {
             run.complete("a", "w1", 1, FAIL);
-            run.claim("w1", 1);
+            assertThat(run.claim("w1", 1)).containsExactly(new ClaimedStep("a", 2));
         }, run -> run.complete("a", "w1", 3, SUCCESS), ErrorCode.ATTEMPT_MISMATCH);
     }
 

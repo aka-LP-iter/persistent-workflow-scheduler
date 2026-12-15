@@ -3,6 +3,8 @@ package com.kjhaveri.scheduler.application;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import com.kjhaveri.scheduler.domain.DomainException;
+import com.kjhaveri.scheduler.domain.ErrorCode;
 import com.kjhaveri.scheduler.domain.StepDefinitionDraft;
 import com.kjhaveri.scheduler.domain.WorkflowDefinitionDraft;
 import com.kjhaveri.scheduler.persistence.InMemoryWorkflowDefinitionRepository;
@@ -17,8 +19,9 @@ import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-// D-061: each transition is logged once, under the run's lock, before the call returns.
+// T-76, D-061: each transition is logged once, under the run's lock, before the call returns.
 class RunServiceLogTest {
 
     private final RecordingRunRepository repository = new RecordingRunRepository();
@@ -46,7 +49,7 @@ class RunServiceLogTest {
     }
 
     @Test
-    @DisplayName("D-061 a claim and a completion each log one line per transition, under the run lock, in order")
+    @DisplayName("T-76 a claim and a completion each log one line per transition, under the run lock, in order (D-061)")
     void linesWrittenUnderLockInOrder() {
         runService.claim(runId, "w1", 2);
         assertThat(appender.lines).hasSize(2);
@@ -63,17 +66,16 @@ class RunServiceLogTest {
     }
 
     @Test
-    @DisplayName("D-061 a rejected completion logs nothing")
+    @DisplayName("T-76 a rejected completion logs nothing (D-061)")
     void rejectedCompletionLogsNothing() {
         runService.claim(runId, "w1", 1);
         appender.lines.clear();
 
-        try {
-            runService.complete(runId, "a", "w2", 1, "success");
-        } catch (RuntimeException expected) {
-            // WORKER_MISMATCH
-        }
+        DomainException exception =
+                catchThrowableOfType(DomainException.class, () -> runService.complete(runId, "a", "w2", 1, "success"));
 
+        assertThat(exception).isNotNull();
+        assertThat(exception.code()).isEqualTo(ErrorCode.WORKER_MISMATCH);
         assertThat(appender.lines).isEmpty();
     }
 

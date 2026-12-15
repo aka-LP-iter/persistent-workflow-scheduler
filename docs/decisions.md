@@ -482,4 +482,4 @@ Format:
 - Decision: The change method logs the `step_transition` lines after the save and before the unlock, for claims and completions. So the lines of one run appear in the order its changes were applied.
 - Trade-off: Writing the log line holds the run lock a little longer. Only that run waits, and a line is microseconds with the default console appender.
 - In production: The audit history is the `step_attempt` table or event log written in the same transaction (design §8.3); log lines are for operators and may use an async appender.
-- Affects: design.md §4 and §7, spec.md NFR-14, tradeoffs.md, slices.md (04-complete)
+- Affects: design.md §4 and §7, spec.md NFR-14, test-plan.md T-76, tradeoffs.md, slices.md (04-complete)

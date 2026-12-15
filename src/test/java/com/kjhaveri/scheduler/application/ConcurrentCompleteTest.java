@@ -147,7 +147,10 @@ class ConcurrentCompleteTest {
         return runService.getSummary(runId).steps().stream().allMatch(step -> step.status() == StepStatus.SUCCEEDED);
     }
 
-    /** I-1 to I-7 from one summary and the definition. Nothing fails its last attempt, so I-5 means no failed or blocked step. */
+    /**
+     * I-1 to I-6 from one summary and the definition. Nothing fails its last attempt, so I-5 means no failed or blocked
+     * step. I-7 cannot be seen in one summary: the end check that each step's attemptCount equals its claims covers it.
+     */
     private List<String> invariantViolations(RunSummary summary) {
         Map<String, RunSummary.Step> steps = summary.steps().stream()
                 .collect(Collectors.toMap(RunSummary.Step::stepId, Function.identity()));
@@ -157,7 +160,7 @@ class ConcurrentCompleteTest {
             StepStatus status = step.status();
             check(violations, step.attemptCount() >= 0 && step.attemptCount() <= MAX_ATTEMPTS, "I-1", id);
             if (status == StepStatus.IN_PROGRESS) {
-                check(violations, step.attemptCount() >= 1 && step.lastWorkerId() != null, "I-2/I-7", id);
+                check(violations, step.attemptCount() >= 1 && step.lastWorkerId() != null, "I-2", id);
             }
             if (status == StepStatus.PENDING) {
                 check(violations, step.attemptCount() < MAX_ATTEMPTS, "I-3", id);

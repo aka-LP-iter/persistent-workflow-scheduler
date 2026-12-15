@@ -29,7 +29,8 @@ class StepStateTest {
         StepState state = stateOf(3);
         state.claim("w1");
 
-        assertThatThrownBy(() -> state.claim("w2")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> state.claim("w2")).isInstanceOf(IllegalStateException.class)
+                .hasMessage("A step must be pending to be claimed, this one is in_progress");
         assertThat(state.attemptCount()).isEqualTo(1);
         assertThat(state.lastWorkerId()).isEqualTo("w1");
     }
@@ -90,7 +91,8 @@ class StepStateTest {
         StepState state = stateOf(3);
 
         assertThatThrownBy(state::succeed).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(state::retry).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(state::retry).isInstanceOf(IllegalStateException.class)
+                .hasMessage("A step must be in_progress to be retried, this one is pending");
         assertThatThrownBy(state::fail).isInstanceOf(IllegalStateException.class);
         assertThat(state.status()).isEqualTo(StepStatus.PENDING);
         assertThat(state.attemptCount()).isZero();

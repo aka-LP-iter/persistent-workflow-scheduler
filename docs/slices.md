@@ -35,7 +35,7 @@ Each slice lists the docs to read, so a fresh session reads only what it needs.
 ## 04-complete: Complete step attempt and retries
 - **Delivers:** `Run.complete` with the D-017 check order, T2, T3, T4, the reverse dependency map in `Run`, T2 updating dependents' `unmetDependencies` and the ready set, T3 putting the step back in the ready set (D-054), `POST /runs/{runId}/steps/{stepId}/completions`, completion response, log lines.
 - **Read:** spec §2.4, R-4; state-machine T2 to T4, §4; design §2, §5 (readiness, complete); decisions D-010, D-017, D-019, D-023, D-038, D-045, D-054, D-061.
-- **Tests:** T-60 to T-75.
+- **Tests:** T-60 to T-76.
 - **Not doing:** blocking dependents (T5) and full run status; a `failed` step simply stays failed for now.
 
 ## 05-blocking-run-status: Blocking propagation and run status
