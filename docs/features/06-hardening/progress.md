@@ -3,9 +3,9 @@
 Updated by the implement session after every step, so a new session can resume.
 
 ## Phase 1: Golden scenario through the API
-- [ ] Tests written: T-100, T-101, T-102
-- [ ] Code written (none expected)
-- [ ] `./mvnw test` green
+- [x] Tests written: T-100, T-101, T-102 (pass on the existing code, as expected for acceptance tests)
+- [x] Code written (none expected, none written)
+- [x] `./mvnw test` green (532 tests)
 - [ ] Committed: `<hash>`
 
 ## Phase 2: Randomized invariant test
@@ -83,7 +83,7 @@ Updated by the implement session after every step, so a new session can resume.
 
 ## Notes for a resuming session
 - Run tests with `JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./mvnw test`.
-- Nothing started yet.
+- Phase 1 done. `AcceptanceScenarioTest` has its own context key (an unused inline property), because the `model-publish` workflow it leaves in its last context would otherwise collide with `WorkflowApiTest`.
 
 ## Deviations from plan
 - None.
