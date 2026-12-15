@@ -25,7 +25,7 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-84 (A), T-85 (A), T-87, T-89
 - [x] Code written (none needed; the tests passed on first run, the behaviour comes from phases 1 to 3)
 - [x] `./mvnw test` green (479 tests; concurrency tests run 3 times, all green)
-- [x] Committed: `<hash>`
+- [x] Committed: `3a23336`
 
 ## Notes for a resuming session
 - `./mvnw test` needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21` on this Mac.
