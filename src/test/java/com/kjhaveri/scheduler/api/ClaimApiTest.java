@@ -162,6 +162,48 @@ class ClaimApiTest {
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
+    @Test
+    @DisplayName("T-87 a claim on a succeeded run returns 200 []")
+    void claimOnSucceededRun() throws Exception {
+        String runId = startSingleStepRun("t87-ok");
+        claim(runId, "{\"workerId\": \"w1\", \"maxCount\": 1}").andExpect(status().isOk());
+        complete(runId, "success").andExpect(jsonPath("$.runStatus").value("succeeded"));
+
+        claim(runId, "{\"workerId\": \"w1\", \"maxCount\": 5}")
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @DisplayName("T-87 a claim on a failed run returns 200 []")
+    void claimOnFailedRun() throws Exception {
+        String runId = startSingleStepRun("t87-fail");
+        claim(runId, "{\"workerId\": \"w1\", \"maxCount\": 1}").andExpect(status().isOk());
+        complete(runId, "fail").andExpect(jsonPath("$.runStatus").value("failed"));
+
+        claim(runId, "{\"workerId\": \"w2\", \"maxCount\": 5}")
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]", JsonCompareMode.STRICT));
+    }
+
+    /** One step "only", one attempt. */
+    private String startSingleStepRun(String workflowName) throws Exception {
+        mockMvc.perform(post("/workflows").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"workflowName": "%s", "steps": [{"stepId": "only", "priority": 1, "maxAttempts": 1}]}
+                        """.formatted(workflowName)))
+                .andExpect(status().isCreated());
+        return startRun(workflowName, "r1");
+    }
+
+    /** Completes attempt 1 of "only" as w1. */
+    private ResultActions complete(String runId, String result) throws Exception {
+        return mockMvc.perform(post("/runs/{runId}/steps/{stepId}/completions", runId, "only")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workerId\": \"w1\", \"attemptNumber\": 1, \"result\": \"%s\"}"
+                                .formatted(result)))
+                .andExpect(status().isOk());
+    }
+
     private String startRun(String workflowName) throws Exception {
         registerWorkflow(workflowName);
         return startRun(workflowName, "r1");

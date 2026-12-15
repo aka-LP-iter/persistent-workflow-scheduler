@@ -19,16 +19,16 @@ Updated by the implement session after every step, so a new session can resume.
 - [x] Tests written: T-81 (log), T-88 (log), `TransitionLogTest`
 - [x] Code written
 - [x] `./mvnw test` green
-- [x] Committed: `<hash>`
+- [x] Committed: `77aa86c`
 
 ## Phase 4: API checks for finished runs
-- [ ] Tests written: T-84 (A), T-85 (A), T-87, T-89
-- [ ] Code written (none expected)
-- [ ] `./mvnw test` green
-- [ ] Committed: `<hash>`
+- [x] Tests written: T-84 (A), T-85 (A), T-87, T-89
+- [x] Code written (none needed; the tests passed on first run, the behaviour comes from phases 1 to 3)
+- [x] `./mvnw test` green (479 tests; concurrency tests run 3 times, all green)
+- [x] Committed: `<hash>`
 
 ## Notes for a resuming session
 - `./mvnw test` needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21` on this Mac.
 
 ## Deviations from plan
-- None.
+- None. (Phase 3's D-062 doc edits were made in this phase as the approved plan says, in their own commit, following slice 04's D-061 precedent.)

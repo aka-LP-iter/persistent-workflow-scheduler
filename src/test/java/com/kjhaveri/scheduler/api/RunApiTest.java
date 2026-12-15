@@ -184,7 +184,112 @@ class RunApiTest {
                 .andExpect(jsonPath("$.details").doesNotExist());
     }
 
+    // --- Finished runs ---
+
+    @Test
+    @DisplayName("T-84 (A) a two-step run that succeeds: the last completion and the summary say succeeded")
+    void succeededRun() throws Exception {
+        registerChain("t84");
+        String runId = runIdOf(startWithRequestId("t84", "r1").andExpect(status().isCreated()));
+
+        succeedChain(runId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stepStatus").value("succeeded"))
+                .andExpect(jsonPath("$.runStatus").value("succeeded"));
+
+        mockMvc.perform(get("/runs/{runId}", runId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runStatus").value("succeeded"));
+    }
+
+    @Test
+    @DisplayName("T-85 (A) a→b, a fails for good: the completion says failed; the summary shows a failed, b blocked")
+    void failedRun() throws Exception {
+        registerChain("t85");
+        String runId = runIdOf(startWithRequestId("t85", "r1").andExpect(status().isCreated()));
+
+        failFirstStep(runId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stepStatus").value("failed"))
+                .andExpect(jsonPath("$.runStatus").value("failed"));
+
+        mockMvc.perform(get("/runs/{runId}", runId))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"runId": "%s", "workflowName": "t85", "runStatus": "failed",
+                         "steps": [
+                           {"stepId": "a", "status": "failed", "attemptCount": 1, "lastWorkerId": "w1"},
+                           {"stepId": "b", "status": "blocked", "attemptCount": 0, "lastWorkerId": null}
+                         ]}
+                        """.formatted(runId), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @DisplayName("T-89 repeating a start after the run succeeded returns 200, the same runId and succeeded")
+    void repeatedStartAfterSuccess() throws Exception {
+        registerChain("t89-ok");
+        String runId = runIdOf(startWithRequestId("t89-ok", "r1").andExpect(status().isCreated()));
+        succeedChain(runId).andExpect(status().isOk());
+
+        startWithRequestId("t89-ok", "r1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runId").value(runId))
+                .andExpect(jsonPath("$.runStatus").value("succeeded"));
+    }
+
+    @Test
+    @DisplayName("T-89 repeating a start after the run failed returns 200, the same runId and failed")
+    void repeatedStartAfterFailure() throws Exception {
+        registerChain("t89-fail");
+        String runId = runIdOf(startWithRequestId("t89-fail", "r1").andExpect(status().isCreated()));
+        failFirstStep(runId).andExpect(status().isOk());
+
+        startWithRequestId("t89-fail", "r1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runId").value(runId))
+                .andExpect(jsonPath("$.runStatus").value("failed"));
+    }
+
     // --- Helpers ---
+
+    /** a, then b which depends on a; one attempt each. */
+    private void registerChain(String workflowName) throws Exception {
+        mockMvc.perform(post("/workflows").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"workflowName": "%s", "steps": [
+                          {"stepId": "a", "priority": 1, "maxAttempts": 1},
+                          {"stepId": "b", "priority": 1, "maxAttempts": 1, "dependencies": ["a"]}
+                        ]}
+                        """.formatted(workflowName)))
+                .andExpect(status().isCreated());
+    }
+
+    /** Claims and succeeds a, then b, as w1; returns b's completion. */
+    private ResultActions succeedChain(String runId) throws Exception {
+        claimOne(runId);
+        complete(runId, "a", "success").andExpect(status().isOk())
+                .andExpect(jsonPath("$.runStatus").value("running"));
+        claimOne(runId);
+        return complete(runId, "b", "success");
+    }
+
+    /** Claims a as w1 and fails its only attempt. */
+    private ResultActions failFirstStep(String runId) throws Exception {
+        claimOne(runId);
+        return complete(runId, "a", "fail");
+    }
+
+    private void claimOne(String runId) throws Exception {
+        mockMvc.perform(post("/runs/{runId}/claims", runId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workerId\": \"w1\", \"maxCount\": 1}"))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions complete(String runId, String stepId, String result) throws Exception {
+        return mockMvc.perform(post("/runs/{runId}/steps/{stepId}/completions", runId, stepId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"workerId\": \"w1\", \"attemptNumber\": 1, \"result\": \"%s\"}".formatted(result)));
+    }
 
     private void registerWorkflow(String workflowName) throws Exception {
         register(workflowName).andExpect(status().isCreated());
