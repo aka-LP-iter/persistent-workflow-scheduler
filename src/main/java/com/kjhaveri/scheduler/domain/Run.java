@@ -75,7 +75,8 @@ public final class Run {
      * Checks the stored state first and builds nothing if it is broken.
      *
      * @throws IllegalArgumentException if the state could not have been reached through {@link #claim} and
-     *         {@link #complete}: a step missing, unknown or repeated, or one of I-1 to I-6 broken (state-machine §4).
+     *         {@link #complete}: a step missing, unknown or repeated, one of I-1 to I-6 broken (state-machine §4),
+     *         or a step with an attempt whose dependencies have not all succeeded.
      *         That means the store is corrupt, not that a client sent something wrong.
      */
     public static Run restore(RunSnapshot snapshot) {
@@ -135,6 +136,10 @@ public final class Run {
                 require(anyDependencyStopped, runId, id + " is blocked with no failed or blocked dependency");
             }
         }
+        // A step with an attempt was claimed (T1), so every dependency had succeeded then, and succeeded is
+        // terminal. Covers failed steps and retried pending ones, which I-4 does not name.
+        require(attempts == 0 || allDependenciesSucceeded, runId,
+                id + " has an attempt but a dependency that has not succeeded");
         require(!anyDependencyStopped || status == StepStatus.BLOCKED, runId, id + " breaks I-5");
     }
 

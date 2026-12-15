@@ -133,6 +133,10 @@ class RunRestoreTest {
                 broken("blocked with no dependencies at all", steps -> with(steps, step("a", BLOCKED, 0, null))),
                 broken("failed with attempts left", steps -> with(with(with(steps,
                         step("a", SUCCEEDED, 1, "w")), step("b", FAILED, 1, "w")), step("d", BLOCKED, 0, null))),
+                broken("failed with a dependency not succeeded", steps -> with(with(steps,
+                        step("a", IN_PROGRESS, 1, "w")), step("c", FAILED, 1, "w"))),
+                broken("pending after a retry with a dependency not succeeded",
+                        steps -> with(steps, step("b", PENDING, 1, "w"))),
                 broken("succeeded with no attempt", steps -> with(steps, step("a", SUCCEEDED, 0, null))),
                 broken("an attempt with no worker", steps -> with(steps, step("a", IN_PROGRESS, 1, null))),
                 broken("a worker with no attempt", steps -> with(steps, step("a", PENDING, 0, "w"))));

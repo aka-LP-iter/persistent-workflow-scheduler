@@ -17,6 +17,8 @@ None.
 ## Should fix
 
 ### S-1 `Run.restore` accepts a `failed` or retried `pending` step whose dependencies have not all succeeded
+**Fixed after review:** `checkStoredStep` now requires every dependency to have succeeded for any step with an attempt, and T-114 has both cases.
+
 `src/main/java/com/kjhaveri/scheduler/domain/Run.java:126-138`
 
 D-072 says `restore` checks that the stored state "could have been reached". The Javadoc at `Run.java:72-80` and the README say the same ("rejects any state the rules could not have produced"). The dependency check (I-4) runs only for `IN_PROGRESS` and `SUCCEEDED`. But any step with `attemptCount >= 1` was claimed, so all its dependencies had succeeded by then (T1 guard), and `succeeded` is terminal. That also covers `FAILED` (attempts == maxAttempts ≥ 1) and `PENDING` after a retry. The I-5 check at `Run.java:138` catches a `failed` or `blocked` dependency, but not a `pending` or `in_progress` one.
